@@ -1,6 +1,6 @@
 ﻿import axios from "axios";
 import { normalizeError } from "./apiError";
-import tokenManager from "./tokenManager";
+import tokenManager, { isRefreshRejected } from "./tokenManager";
 import { resetAnalytics } from "./analytics";
 
 // Vite sets PROD for `vite build` and DEV for `vite dev`, so the API target
@@ -33,6 +33,22 @@ if (
 }
 
 let refreshPromise = null;
+
+/**
+ * The session is over and cannot be renewed: forget it and go to sign-in.
+ *
+ * This is a sign-out too, just not one anybody pressed, so analytics is reset
+ * before the redirect — the redirect reloads the page and would cut it off.
+ * Already on an auth screen there is nowhere better to go, and reloading it
+ * would only loop.
+ */
+const endSession = () => {
+  tokenManager.clearTokens();
+  resetAnalytics();
+  if (!window.location.pathname.startsWith("/auth")) {
+    window.location.href = "/auth/signin";
+  }
+};
 
 /**
  * Attaches the normalized form to the error and hands it back.
@@ -84,7 +100,9 @@ axiosInstance.interceptors.response.use(
     // Get the original request config
     const originalRequest = error.config;
 
-    // Check if error is due to token expiration (401 Unauthorized).
+    // Check if error is due to token expiration (401 Unauthorized). The API
+    // answers a missing, invalid or expired access token with 401; a 403
+    // means "known, and still not allowed" and is never worth a refresh.
     //
     // `skipAuthRefresh` has to be honoured here and not only on the way out.
     // The refresh call itself carries the flag, and when a refresh token has
@@ -93,12 +111,20 @@ axiosInstance.interceptors.response.use(
     // the very promise it was itself blocking. The result was not an error
     // message: it was a request that never settled, so the learner sat on a
     // spinner instead of being sent to sign in.
-    if (
-      error.response?.status === 401 &&
-      !originalRequest?.skipAuthRefresh &&
-      !originalRequest?._retry &&
-      tokenManager.getRefreshToken()
-    ) {
+    const isAuthFailure =
+      error.response?.status === 401 && !originalRequest?.skipAuthRefresh;
+
+    // Nothing to refresh with — the session already ended (a rejected refresh
+    // elsewhere cleared it, or storage was wiped). Retrying cannot help, and
+    // leaving the learner on a screen whose every request fails is worse than
+    // sending them to sign in.
+    if (isAuthFailure && !tokenManager.getRefreshToken()) {
+      error.handledByAuthFlow = true;
+      endSession();
+      return Promise.reject(decorate(error));
+    }
+
+    if (isAuthFailure && !originalRequest?._retry) {
       originalRequest._retry = true;
 
       try {
@@ -118,14 +144,18 @@ axiosInstance.interceptors.response.use(
 
         return axiosInstance(originalRequest);
       } catch (refreshError) {
-        // If refresh fails, redirect to login. The redirect is the message —
-        // a toast that unmounts a frame later would only flash, so mark both
-        // this error and the original request's as handled here.
-        tokenManager.clearTokens();
-        // This is a sign-out too, just not one anybody pressed. Before the
-        // redirect, which reloads the page and would cut it off.
-        resetAnalytics();
-        window.location.href = "/auth/signin";
+        // The refresh never got an answer (offline, or the API is down). The
+        // session itself may be fine, so keep it and report the failure that
+        // actually happened — "you appear to be offline" — rather than
+        // signing the learner out over a dropped connection.
+        if (!isRefreshRejected(refreshError)) {
+          return Promise.reject(decorate(refreshError));
+        }
+
+        // The server refused the refresh token: the session is over. The
+        // redirect is the message — a toast that unmounts a frame later would
+        // only flash, so mark both this error and the original as handled.
+        endSession();
         if (refreshError && typeof refreshError === "object") {
           refreshError.handledByAuthFlow = true;
         }

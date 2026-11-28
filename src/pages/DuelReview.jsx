@@ -201,7 +201,7 @@ const ReviewRound = ({ round, index }) => {
           <div className="mb-3 space-y-1.5">
             {round.options.map((option, i) => (
               <div
-                key={option.id}
+                key={`${round.questionId}-${i}`}
                 className={`flex items-start gap-2 rounded-lg border p-2.5 ${optionTone(
                   option.id,
                 )}`}

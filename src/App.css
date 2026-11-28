@@ -46,5 +46,33 @@
   font-weight: bold;
 }
 
+/* ── Maths (KaTeX) ─────────────────────────────────────────────────────── */
+
+/* The `*` rule above puts Montserrat on every element, which reaches inside
+   KaTeX's markup and replaces the fonts its spacing is measured for — so
+   fractions, scripts and symbols rendered with the wrong glyphs and gaps.
+   Inheriting restores KaTeX's own fonts; its specific font classes
+   (.katex .mathnormal and friends) are more specific and still win. */
+.katex * {
+  font-family: inherit;
+}
+
+/* Display maths ($$...$$) cannot wrap. A formula wider than the screen now
+   scrolls sideways inside its own line instead of widening the whole page,
+   which cut off the left edge of every explanation on a phone. */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding: 0.15em 0;
+}
+
+/* Blocks of question text never push their container wider than it is. */
+.katex-content {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
 
 

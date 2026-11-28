@@ -1,4 +1,4 @@
-import tokenManager from "./tokenManager";
+import tokenManager, { isRefreshRejected } from "./tokenManager";
 
 // Time before expiration to trigger a refresh (in milliseconds)
 // 5 minutes before expiration
@@ -40,8 +40,13 @@ export const initializeAuth = async () => {
     if (currentVersion !== initializationVersion) return;
 
     console.error("Auth initialization failed:", error);
-    // Clear tokens if initialization fails
-    tokenManager.clearTokens();
+    // A refused refresh token has already cleared the session inside
+    // tokenManager. Anything else — opening the app offline, say — leaves a
+    // session that may still be good, so keep checking rather than signing
+    // the learner out over the network they happened to launch on.
+    if (!isRefreshRejected(error)) {
+      setupTokenRefreshInterval();
+    }
   }
 };
 
@@ -74,8 +79,9 @@ const setupTokenRefreshInterval = () => {
       }
     } catch (error) {
       console.error("Token refresh interval error:", error);
-      // Stop checking if there's an error
-      cleanupAuth();
+      // Stop only once the session is actually over. A failed attempt on a
+      // flaky connection is retried on the next tick.
+      if (isRefreshRejected(error)) cleanupAuth();
     }
   }, 60000); // Check every minute
 };

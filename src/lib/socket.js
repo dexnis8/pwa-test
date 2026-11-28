@@ -31,7 +31,14 @@ export const connectSocket = () => {
   const token = tokenManager.getAccessToken();
   if (!token) return null;
 
-  if (socket?.connected || socket?.active) return socket;
+  // One socket object per session. Listeners — the provider's and any duel
+  // screen's — are attached to it, so a socket that went quiet is woken up
+  // rather than replaced; a replacement would strand every listener on the
+  // old object and leave it dangling.
+  if (socket) {
+    refreshSocketAuth(token);
+    return socket;
+  }
 
   socket = io(socketOrigin, {
     auth: { token },
@@ -69,10 +76,7 @@ export const connectSocket = () => {
     refreshing = true;
     try {
       const fresh = await tokenManager.refreshAccessToken();
-      if (fresh && socket) {
-        socket.auth = { token: fresh };
-        socket.connect();
-      }
+      refreshSocketAuth(fresh);
     } catch {
       // The axios interceptor owns the redirect to sign-in; nothing to add.
     } finally {
@@ -81,6 +85,21 @@ export const connectSocket = () => {
   });
 
   return socket;
+};
+
+/**
+ * Points the socket at the current access token.
+ *
+ * The handshake token is only read when (re)connecting, so after an HTTP
+ * refresh the socket would otherwise keep presenting the old one. And a socket
+ * the server turned away for an expired token does not retry by itself —
+ * Socket.IO only auto-reconnects after network failures, not after its auth
+ * middleware says no — so with a fresh token in hand, connect it again.
+ */
+export const refreshSocketAuth = (token) => {
+  if (!socket || !token) return;
+  socket.auth = { token };
+  if (!socket.connected && !socket.active) socket.connect();
 };
 
 export const getSocket = () => socket;

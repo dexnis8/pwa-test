@@ -514,7 +514,7 @@ const DuelRunner = () => {
             <div className="space-y-2">
               {question?.options?.map((option, index) => (
                 <OptionButton
-                  key={option.id}
+                  key={`${question?._id}-${index}`}
                   option={option}
                   index={index}
                   selected={selected === option.id}
