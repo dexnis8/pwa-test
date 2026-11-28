@@ -4,8 +4,8 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { selectPersonalInfo } from "../redux/slices/profileSlice";
 import { motion, AnimatePresence } from "framer-motion";
-import DOMPurify from "dompurify";
 import axiosInstance from "../lib/axios";
+import { questionHtml } from "../lib/questionText";
 import {
   EXAM_DURATION_SECONDS,
   clearActiveExamAttempt,
@@ -366,6 +366,20 @@ const ExamSimulation = () => {
     (a) => a.questionId === currentQuestionId,
   );
 
+  // Comprehension questions share a passage. The API issues a set together,
+  // so its questions are one run of numbers — say which, because the exam
+  // lets the learner jump around and a passage read once serves several.
+  const passageRange = (() => {
+    const groupId = currentQuestion?.passageGroupId;
+    if (!groupId) return null;
+    const numbers = currentQuestions
+      .map((q, i) => (q.passageGroupId === groupId ? i + 1 : null))
+      .filter(Boolean);
+    return numbers.length > 1
+      ? { first: numbers[0], last: numbers[numbers.length - 1] }
+      : null;
+  })();
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
@@ -439,6 +453,33 @@ const ExamSimulation = () => {
                 </div>
               </div>
 
+              {/* Reading passage. Outside the per-question animation and keyed
+                  by its set, so it holds still (scroll position included)
+                  while the learner works through that set's questions. */}
+              {currentQuestion?.passage && (
+                <div
+                  key={currentQuestion.passageGroupId || currentQuestionId}
+                  className="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-6"
+                >
+                  <div className="flex justify-between items-start gap-3 mb-2">
+                    <h4 className="font-bold text-amber-900 text-sm uppercase tracking-wide">
+                      {currentQuestion.passageTitle || "Passage"}
+                    </h4>
+                    {passageRange && (
+                      <span className="text-xs text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full whitespace-nowrap">
+                        Questions {passageRange.first}–{passageRange.last}
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    className="text-gray-800 leading-relaxed max-h-80 overflow-y-auto pr-1 katex-content"
+                    dangerouslySetInnerHTML={{
+                      __html: questionHtml(currentQuestion.passage),
+                    }}
+                  />
+                </div>
+              )}
+
               {/* Question Text */}
               {currentQuestion && (
                 <AnimatePresence mode="wait">
@@ -449,10 +490,15 @@ const ExamSimulation = () => {
                     exit={{ opacity: 0, x: -20 }}
                     transition={{ duration: 0.2 }}
                   >
+                    {currentQuestion.instruction && (
+                      <p className="text-sm italic text-gray-600 mb-3">
+                        Instruction: {currentQuestion.instruction}
+                      </p>
+                    )}
                     <div
-                      className="text-gray-800 mb-6 leading-relaxed"
+                      className="text-gray-800 mb-6 leading-relaxed katex-content"
                       dangerouslySetInnerHTML={{
-                        __html: DOMPurify.sanitize(currentQuestion.question),
+                        __html: questionHtml(currentQuestion.question),
                       }}
                     />
 
@@ -484,9 +530,9 @@ const ExamSimulation = () => {
                                 {optionLabel}
                               </div>
                               <div
-                                className="flex-1 pt-1"
+                                className="flex-1 min-w-0 pt-1 katex-content"
                                 dangerouslySetInnerHTML={{
-                                  __html: DOMPurify.sanitize(option.text),
+                                  __html: questionHtml(option.text),
                                 }}
                               />
                             </div>

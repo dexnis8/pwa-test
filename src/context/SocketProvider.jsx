@@ -7,9 +7,10 @@ import {
   getSocket,
   onSocket,
   emitSocket,
+  refreshSocketAuth,
 } from "../lib/socket";
 import { SERVER_EVENTS } from "../lib/socketEvents";
-import tokenManager from "../lib/tokenManager";
+import tokenManager, { AUTH_CHANGED_EVENT } from "../lib/tokenManager";
 import { showToast } from "../lib/toast";
 import { track } from "../lib/analytics";
 
@@ -64,10 +65,47 @@ export const useSocket = () => useContext(SocketContext);
  */
 export const SocketProvider = ({ children }) => {
   const [connected, setConnected] = useState(false);
+  // Whether there is a session to connect with. This has to be state that
+  // follows sign-in and sign-out, not a token read once at mount: signing in
+  // does not reload the page, so a learner who arrived signed out used to get
+  // no live invites, notifications or lobby updates until they refreshed.
+  const [hasSession, setHasSession] = useState(() =>
+    Boolean(tokenManager.getAccessToken()),
+  );
   const queryClient = useQueryClient();
 
+  // Follow the session. Changes in this tab arrive as AUTH_CHANGED_EVENT from
+  // tokenManager; changes in another tab as a `storage` event (key null means
+  // storage was cleared outright).
   useEffect(() => {
-    if (!tokenManager.getAccessToken()) return undefined;
+    const sync = () => {
+      const token = tokenManager.getAccessToken();
+      setHasSession(Boolean(token));
+      // A refreshed token must be what the next reconnect presents.
+      refreshSocketAuth(token);
+    };
+
+    const onStorage = (event) => {
+      if (event.key === null || event.key === "token") sync();
+    };
+
+    window.addEventListener(AUTH_CHANGED_EVENT, sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(AUTH_CHANGED_EVENT, sync);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  // Connected while there is a session. Disconnected when it ends, so the
+  // next account to sign in does not inherit a socket authenticated as the
+  // previous one.
+  useEffect(() => {
+    if (!hasSession) {
+      disconnectSocket();
+      setConnected(false);
+      return undefined;
+    }
 
     const socket = connectSocket();
     if (!socket) return undefined;
@@ -77,26 +115,13 @@ export const SocketProvider = ({ children }) => {
 
     socket.on("connect", onConnect);
     socket.on("disconnect", onDisconnect);
-    if (socket.connected) setConnected(true);
+    setConnected(socket.connected);
 
     return () => {
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
     };
-  }, []);
-
-  // Disconnect when the learner signs out, so the next account does not
-  // inherit a socket authenticated as the previous one.
-  useEffect(() => {
-    const onStorage = (event) => {
-      if (event.key === "token" && !event.newValue) {
-        disconnectSocket();
-        setConnected(false);
-      }
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  }, [hasSession]);
 
   // Global cache invalidation. Kept here rather than in each screen so an
   // event that arrives while the relevant page is closed still leaves the

@@ -22,8 +22,15 @@ import {
   touchBreadcrumb,
 } from "../lib/analyticsBreadcrumb";
 import DOMPurify from "dompurify";
-import katex from "katex";
-import "katex/dist/katex.min.css";
+// The one shared formatter, so practice renders questions, options and
+// explanations exactly the way duels and the exam do — including maths
+// written without $...$ delimiters.
+import {
+  KATEX_SANITIZE_CONFIG,
+  formatExplanation,
+  formatQuestionContent,
+  truncateExplanationSource,
+} from "../lib/questionText";
 
 // Custom hook to get query parameters
 const useQuery = () => {
@@ -37,76 +44,6 @@ const Skeleton = ({ className, ...props }) => (
     {...props}
   />
 );
-
-// DOMPurify config that allows the markup KaTeX produces (spans w/ style & class,
-// and svg/path used for things like square roots) while still sanitizing everything else.
-const KATEX_SANITIZE_CONFIG = {
-  ADD_TAGS: [
-    "svg",
-    "path",
-    "annotation",
-    "semantics",
-    "mrow",
-    "mo",
-    "mn",
-    "mi",
-  ],
-  ADD_ATTR: [
-    "class",
-    "style",
-    "viewBox",
-    "preserveAspectRatio",
-    "d",
-    "width",
-    "height",
-    "xmlns",
-    "aria-hidden",
-    "focusable",
-  ],
-};
-
-/**
- * Renders any LaTeX math found in a string using KaTeX and returns HTML.
- * Supports:
- *   $$...$$  and  \[...\]   -> display (block) math
- *   $...$    and  \(...\)   -> inline math
- * Anything that fails to parse is left as-is (so we never blow up on malformed input).
- */
-const renderMathInText = (text) => {
-  if (!text) return "";
-  let result = text;
-
-  const safeRender = (math, displayMode) => {
-    try {
-      return katex.renderToString(math.trim(), {
-        displayMode,
-        throwOnError: false,
-        strict: false,
-      });
-    } catch (e) {
-      // If KaTeX genuinely throws (shouldn't, given throwOnError: false), fall back to raw text
-      return math;
-    }
-  };
-
-  // Display math first, so it isn't accidentally swallowed by the inline patterns below
-  result = result.replace(/\$\$([\s\S]+?)\$\$/g, (match, math) =>
-    safeRender(math, true),
-  );
-  result = result.replace(/\\\[([\s\S]+?)\\\]/g, (match, math) =>
-    safeRender(math, true),
-  );
-
-  // Inline math
-  result = result.replace(/\\\(([\s\S]+?)\\\)/g, (match, math) =>
-    safeRender(math, false),
-  );
-  result = result.replace(/\$([^$\n]+?)\$/g, (match, math) =>
-    safeRender(math, false),
-  );
-
-  return result;
-};
 
 const PracticeSession = () => {
   const navigate = useNavigate();
@@ -152,101 +89,6 @@ const PracticeSession = () => {
   // Character limit for explanations
   const EXPLANATION_CHAR_LIMIT = 300;
 
-  // Utility function to format explanations (markdown-ish text + real LaTeX rendering)
-  const formatExplanation = (explanation) => {
-    if (!explanation) return "";
-
-    let formatted = explanation;
-
-    // Fix common encoding issues that show up in the raw source data
-    formatted = formatted.replace(/\bimes\b/g, "Ã—");
-    formatted = formatted.replace(/\bext\{([^}]*)\}/g, "$1");
-
-    // Render real LaTeX math (fractions, roots, sums, matrices, sub/superscripts, etc.)
-    // Do this BEFORE the markdown-style replacements below so we don't mangle KaTeX's output.
-    formatted = renderMathInText(formatted);
-
-    // Handle Markdown-style formatting
-    // Bold text: **text** or *text:** (for headers)
-    formatted = formatted.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    // Handle cases like *Tools:** -> **Tools:**
-    formatted = formatted.replace(/\*([^*:]+):\*\*/g, "<strong>$1:</strong>");
-    // Italic text: *text* (but not if it's part of bullet points or bold)
-    formatted = formatted.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "<em>$1</em>");
-
-    // Convert asterisk bullet points to proper HTML lists
-    // But only if they're at the start of lines (bullet points)
-    if (formatted.match(/^\s*\*[^*]/m)) {
-      const lines = formatted.split("\n");
-      let inList = false;
-      let processedLines = [];
-
-      for (let line of lines) {
-        const trimmedLine = line.trim();
-
-        // Check if it's a bullet point (starts with * but not bold formatting)
-        if (trimmedLine.match(/^\*[^*]/)) {
-          if (!inList) {
-            processedLines.push(
-              '<ul class="list-disc list-inside mt-2 mb-2 space-y-1">',
-            );
-            inList = true;
-          }
-
-          // Extract the content after the asterisk
-          let content = trimmedLine.replace(/^\*\s*/, "").trim();
-          processedLines.push(`<li class="ml-2">${content}</li>`);
-        } else {
-          if (inList && trimmedLine === "") {
-            // Empty line in list, continue
-            continue;
-          } else if (inList) {
-            processedLines.push("</ul>");
-            inList = false;
-          }
-
-          if (trimmedLine !== "") {
-            processedLines.push(`<p class="mb-2">${trimmedLine}</p>`);
-          }
-        }
-      }
-
-      if (inList) {
-        processedLines.push("</ul>");
-      }
-
-      formatted = processedLines.join("\n");
-    } else {
-      // Add paragraph tags for better spacing
-      formatted = formatted.replace(/\n\s*\n/g, '</p><p class="mb-2">');
-      formatted = `<p class="mb-2">${formatted}</p>`;
-    }
-
-    // Clean up any double spaces and improve formatting
-    // (collapse whitespace but leave KaTeX's internal markup untouched -
-    // KaTeX doesn't rely on repeated spaces for layout)
-    formatted = formatted.replace(/[ \t]+/g, " ");
-    formatted = formatted.replace(/\s+([.,!?;:])/g, "$1");
-
-    return formatted;
-  };
-
-  // Lighter-weight formatter for question stems and answer options:
-  // fixes encoding issues, renders real LaTeX, and supports basic bold/italic,
-  // without the paragraph/bullet-list wrapping used for longer explanation text.
-  const formatQuestionContent = (text) => {
-    if (!text) return "";
-
-    let formatted = text;
-    formatted = formatted.replace(/\bimes\b/g, "Ã—");
-    formatted = formatted.replace(/\bext\{([^}]*)\}/g, "$1");
-    formatted = renderMathInText(formatted);
-    formatted = formatted.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    formatted = formatted.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "<em>$1</em>");
-
-    return formatted;
-  };
-
   // Helper function to check if explanation needs truncation
   const needsTruncation = (explanation) => {
     if (!explanation) return false;
@@ -255,31 +97,12 @@ const PracticeSession = () => {
     return textContent.length > EXPLANATION_CHAR_LIMIT;
   };
 
-  // Helper function to truncate explanation text
-  const getTruncatedExplanation = (explanation) => {
-    if (!explanation) return "";
-
-    // First format the explanation
-    const formatted = formatExplanation(explanation);
-
-    // Then check if truncation is needed
-    const textContent = formatted.replace(/<[^>]*>/g, "");
-    if (textContent.length <= EXPLANATION_CHAR_LIMIT) return formatted;
-
-    // Find a good breaking point in the original text (before formatting)
-    const originalTextContent = explanation.replace(/<[^>]*>/g, "");
-    const truncated = originalTextContent.substring(0, EXPLANATION_CHAR_LIMIT);
-    const lastSentence = truncated.lastIndexOf(".");
-    const lastSpace = truncated.lastIndexOf(" ");
-
-    const breakPoint =
-      lastSentence > EXPLANATION_CHAR_LIMIT - 50 ? lastSentence + 1 : lastSpace;
-    const truncatedOriginal =
-      originalTextContent.substring(0, breakPoint) + "...";
-
-    // Format the truncated version
-    return formatExplanation(truncatedOriginal);
-  };
+  // The collapsed explanation. The cut never lands inside a formula: half a
+  // $$...$$ has no closing delimiter, and showed the learner raw LaTeX.
+  const getTruncatedExplanation = (explanation) =>
+    formatExplanation(
+      truncateExplanationSource(explanation, EXPLANATION_CHAR_LIMIT),
+    );
 
   // Toggle explanation expansion
   const toggleExplanationExpansion = (questionId) => {
@@ -859,15 +682,18 @@ const PracticeSession = () => {
                 Instruction: {currentQuestion.instruction}
               </p>
             )}
-            {currentQuestion.images && currentQuestion.images.length > 0 && (
-              <div className="mb-4 flex justify-center">
+            {/* Every image, not just the first: a question can carry several
+                (a diagram plus a table, say) and the dashboard lets admins
+                add more. The admin preview mirrors this block. */}
+            {currentQuestion.images?.map((src, index) => (
+              <div key={`${src}-${index}`} className="mb-4 flex justify-center">
                 <img
-                  src={currentQuestion.images[0]}
-                  alt="Question visual"
+                  src={src}
+                  alt={`Question visual ${index + 1}`}
                   className="max-w-full rounded-lg max-h-48 object-contain bg-white p-2"
                 />
               </div>
-            )}
+            ))}
             <div
               className="text-left font-medium katex-content"
               dangerouslySetInnerHTML={{
@@ -882,9 +708,13 @@ const PracticeSession = () => {
 
         {/* Options */}
         <div className="space-y-3">
-          {currentQuestion.options.map((option) => (
+          {/* Keyed and lettered by position, never by option.id. Cloze
+              questions were seeded with every option sharing one id, and
+              duplicate React keys left the previous question's buttons on
+              screen under the new one. Position is unique by construction. */}
+          {currentQuestion.options.map((option, index) => (
             <button
-              key={option.id}
+              key={`${currentQuestion._id}-${index}`}
               onClick={() => handleAnswerSelect(option)}
               className={`w-full text-left p-4 rounded-lg border-2 flex items-center transition-colors ${
                 selectedAnswer?.id === option.id
@@ -898,10 +728,10 @@ const PracticeSession = () => {
               disabled={showFeedback}
             >
               <span className="flex-shrink-0 w-8 h-8 rounded-full bg-gray-200 text-gray-700 flex items-center justify-center mr-3 font-medium">
-                {String.fromCharCode(64 + option.id)}
+                {String.fromCharCode(65 + index)}
               </span>
               <span
-                className="katex-content"
+                className="katex-content min-w-0 flex-1 break-words"
                 dangerouslySetInnerHTML={{
                   __html: DOMPurify.sanitize(
                     formatQuestionContent(option.text),
@@ -973,10 +803,13 @@ const PracticeSession = () => {
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.3 }}
-              className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-800"
+              className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 min-w-0 max-w-full overflow-hidden"
             >
               <h4 className="font-bold mb-2 text-blue-900">Explanation:</h4>
-              <div className="text-sm leading-relaxed prose prose-sm max-w-none katex-content">
+              {/* A wide formula scrolls sideways inside this box (see the
+                  .katex-display rule in index.css); it used to push the whole
+                  screen wider, cutting off the left of every line. */}
+              <div className="text-sm leading-relaxed prose prose-sm max-w-none katex-content min-w-0 overflow-x-auto">
                 {needsTruncation(answerFeedback?.explanation) ? (
                   <>
                     <div
