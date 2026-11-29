@@ -1,4 +1,5 @@
 import axiosInstance from "./axios";
+import { getDeviceId } from "./device";
 
 // Token key names in localStorage
 const ACCESS_TOKEN_KEY = "token";
@@ -108,7 +109,9 @@ export const tokenManager = {
     try {
       const response = await axiosInstance.post(
         "auth/refresh-token",
-        { refreshToken },
+        // deviceId lets a session from before single-device sign-in claim
+        // this device as its own on its first refresh.
+        { refreshToken, deviceId: getDeviceId() },
         // Skip the interceptor to avoid infinite loop
         { skipAuthRefresh: true },
       );

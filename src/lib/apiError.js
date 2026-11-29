@@ -129,7 +129,9 @@ export const normalizeError = (error, fallback) => {
       // would flash and unmount. A 401 it did not touch is a real answer to
       // something the learner just did ("Invalid credentials" on sign-in), and
       // silencing it would leave a failed login looking like a dead button.
-      isSilent: error?.handledByAuthFlow === true,
+      // A Premium / trial 403 is answered by the upgrade sheet instead.
+      isSilent:
+        error?.handledByAuthFlow === true || error?.handledByUpgradeFlow === true,
       isRetryable: status === 429,
       raw: error,
     };

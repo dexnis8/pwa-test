@@ -13,6 +13,17 @@ import { SERVER_EVENTS } from "../lib/socketEvents";
 import tokenManager, { AUTH_CHANGED_EVENT } from "../lib/tokenManager";
 import { showToast } from "../lib/toast";
 import { track } from "../lib/analytics";
+import { endSession } from "../lib/sessionEnd";
+
+// Notifications that change what /subscription/me or /referrals/me return, so
+// those screens are fresh the moment the learner opens them.
+const SUBSCRIPTION_TYPES = new Set(["subscription_activated", "payment_rejected"]);
+const REFERRAL_TYPES = new Set([
+  "referral_reward",
+  "withdrawal_paid",
+  "withdrawal_rejected",
+  "subscription_activated",
+]);
 
 // Duels already reported by this page, so a repeated event cannot count twice.
 const reportedDuels = new Set();
@@ -133,9 +144,28 @@ export const SocketProvider = ({ children }) => {
       onSocket(SERVER_EVENTS.NOTIFICATION_NEW, (notification) => {
         queryClient.invalidateQueries({ queryKey: ["notifications"] });
         queryClient.invalidateQueries({ queryKey: ["notifications", "unread"] });
-        if (notification?.title) {
-          showToast.success(notification.title);
+        if (SUBSCRIPTION_TYPES.has(notification?.type)) {
+          queryClient.invalidateQueries({ queryKey: ["subscription"] });
+          queryClient.invalidateQueries({ queryKey: ["profile"] });
         }
+        if (REFERRAL_TYPES.has(notification?.type)) {
+          queryClient.invalidateQueries({ queryKey: ["referrals"] });
+        }
+        if (notification?.title) {
+          // A refusal is not good news; don't paint it green.
+          const negative =
+            notification.type === "payment_rejected" ||
+            notification.type === "withdrawal_rejected";
+          if (negative) showToast.warning(notification.title);
+          else showToast.success(notification.title);
+        }
+      }),
+
+      // Signed in on another device, or ended by an admin / password reset.
+      onSocket(SERVER_EVENTS.SESSION_REVOKED, (payload) => {
+        endSession(
+          payload?.reason === "signed_in_elsewhere" ? "other_device" : "signed_out",
+        );
       }),
 
       onSocket(SERVER_EVENTS.CHALLENGE_CLAIMED, () => {

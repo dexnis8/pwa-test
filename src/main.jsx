@@ -16,10 +16,16 @@ import { Toaster } from "react-hot-toast";
 import { AuthInitializer } from "./components/AuthInitializer";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { SocketProvider } from "./context/SocketProvider";
+import { UpgradeProvider } from "./context/UpgradeProvider";
+import { captureReferralFromUrl } from "./lib/referral";
 
 // A practice session or exam left unfinished last time is reported now, once,
 // before this visit can start a new one over the top of it.
 reportStaleBreadcrumbs();
+
+// A shared referral link (?ref=CODE) can land on any page; keep the code until
+// sign-up uses it, before the splash screen redirects the URL away.
+captureReferralFromUrl();
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
@@ -34,9 +40,13 @@ createRoot(document.getElementById("root")).render(
                 {/* Inside the providers, so the fallback can still route and
                     read the cache; outside App, so any screen's throw is
                     caught rather than blanking the page. */}
-                <ErrorBoundary>
-                  <App />
-                </ErrorBoundary>
+                {/* The upgrade sheet answers a Premium / free-trial 403
+                    from any screen, so it sits around the whole app. */}
+                <UpgradeProvider>
+                  <ErrorBoundary>
+                    <App />
+                  </ErrorBoundary>
+                </UpgradeProvider>
                 <Toaster
                   /* One notice at a time. react-hot-toast keeps the rest
                      queued rather than painting a column of them. */

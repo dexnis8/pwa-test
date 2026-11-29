@@ -7,6 +7,16 @@ import { motion, AnimatePresence } from "framer-motion";
 import ExamSubjectSelectionModal from "./ExamSubjectSelectionModal";
 import { showToast } from "../lib/toast";
 import { TOPICS_BY_SUBJECT, subjects } from "../constants/topics";
+import { LuLock } from "react-icons/lu";
+import { useSubscription } from "../hooks/api/useSubscription";
+import { useUpgrade } from "../context/UpgradeProvider";
+
+/** Corner tag on a mode a Free learner can't use yet. */
+const PremiumTag = () => (
+  <div className="absolute -top-2 -right-2 flex items-center gap-0.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+    <LuLock className="h-2.5 w-2.5" /> Premium
+  </div>
+);
 
 // Updated topics data with comprehensive list
 const PracticeConfigModal = ({ isOpen, onClose }) => {
@@ -20,6 +30,16 @@ const PracticeConfigModal = ({ isOpen, onClose }) => {
   const [questionCount, setQuestionCount] = useState(10);
   const [timeLimit, setTimeLimit] = useState(5);
   const [showExamSubjectModal, setShowExamSubjectModal] = useState(false);
+
+  // The Free plan: Practice mode, Random topic, a few sessions. The server
+  // enforces all of it; this only keeps a Free learner from walking into a
+  // refusal, and points them at Premium instead.
+  const { data: plan } = useSubscription();
+  const { requirePremium, openUpgrade } = useUpgrade();
+  const isFree = plan?.subscription?.isPremium === false;
+  const freeLeft = plan?.subscription?.freePracticesRemaining ?? 0;
+  const freeLimit = plan?.subscription?.freePracticesLimit ?? 3;
+  const trialUsedUp = isFree && freeLeft <= 0;
 
   // Modified to handle subject selection
   const handleSubjectToggle = (subjectId) => {
@@ -95,18 +115,28 @@ const PracticeConfigModal = ({ isOpen, onClose }) => {
   };
 
   const handleStartPractice = () => {
+    if (trialUsedUp) {
+      openUpgrade({ code: "TRIAL_EXHAUSTED" });
+      return;
+    }
+
     // Use the selected subject
     const subject = selectedSubjects[0] || "english";
+    // Free practice is always Practice mode on a Random topic.
+    const sessionMode = isFree ? "practice" : mode;
+    const sessionTopic = isFree ? "random" : topic;
 
     // In a real app, you'd make an API call or set up Redux state
     // For now, we'll navigate with query params
     navigate(
-      `/practice/session?mode=${mode}&subject=${subject}&topic=${topic}&examType=${examType}&questionCount=${questionCount}&timeLimit=${timeLimit}`,
+      `/practice/session?mode=${sessionMode}&subject=${subject}&topic=${encodeURIComponent(sessionTopic)}&examType=${examType}&questionCount=${questionCount}&timeLimit=${timeLimit}`,
     );
     onClose();
   };
 
   const handleExamSimulation = () => {
+    if (!requirePremium("Exam Simulation")) return;
+
     // Check if user is on mobile
     const isMobile = window.innerWidth < 1024; // lg breakpoint
 
@@ -225,13 +255,17 @@ const PracticeConfigModal = ({ isOpen, onClose }) => {
 
                     <button
                       type="button"
-                      onClick={() => setMode("time-based")}
-                      className={`p-3 rounded-lg flex flex-col items-center justify-center border transition-all ${
+                      onClick={() => {
+                        if (!requirePremium("Time-based mode")) return;
+                        setMode("time-based");
+                      }}
+                      className={`p-3 rounded-lg flex flex-col items-center justify-center border transition-all relative ${
                         mode === "time-based"
                           ? "border-[#16956C] bg-[#E7F7F2] text-[#16956C]"
                           : "border-gray-200 text-gray-700"
                       }`}
                     >
+                      {isFree && <PremiumTag />}
                       <svg
                         className="w-6 h-6 mb-1"
                         viewBox="0 0 24 24"
@@ -273,14 +307,19 @@ const PracticeConfigModal = ({ isOpen, onClose }) => {
                     <button
                       type="button"
                       onClick={() => {
+                        if (!requirePremium("Duels")) return;
                         onClose();
                         navigate("/challenges");
                       }}
                       className="p-3 rounded-lg flex flex-col items-center justify-center border border-gray-200 text-gray-700 relative transition-all hover:border-[#16956C] hover:bg-[#E7F7F2] hover:text-[#16956C]"
                     >
-                      <div className="absolute -top-2 -right-2 bg-[#16956C] text-white text-[10px] px-1.5 py-0.5 rounded-full">
-                        New
-                      </div>
+                      {isFree ? (
+                        <PremiumTag />
+                      ) : (
+                        <div className="absolute -top-2 -right-2 bg-[#16956C] text-white text-[10px] px-1.5 py-0.5 rounded-full">
+                          New
+                        </div>
+                      )}
                       <svg
                         className="w-6 h-6 mb-1"
                         viewBox="0 0 24 24"
@@ -306,12 +345,13 @@ const PracticeConfigModal = ({ isOpen, onClose }) => {
                     <button
                       type="button"
                       onClick={handleExamSimulation}
-                      className={`p-3 rounded-lg flex flex-col items-center justify-center border transition-all ${
+                      className={`p-3 rounded-lg flex flex-col items-center justify-center border transition-all relative ${
                         mode === "exam-simulation"
                           ? "border-[#16956C] bg-[#E7F7F2] text-[#16956C]"
                           : "border-gray-200 text-gray-700"
                       }`}
                     >
+                      {isFree && <PremiumTag />}
                       <svg
                         className="w-6 h-6 mb-1"
                         viewBox="0 0 24 24"
@@ -402,9 +442,10 @@ const PracticeConfigModal = ({ isOpen, onClose }) => {
                     Select Topic
                   </label>
                   <select
-                    value={topic}
+                    value={isFree ? "random" : topic}
                     onChange={(e) => setTopic(e.target.value)}
-                    className="w-full p-3 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#16956C] focus:border-transparent"
+                    disabled={isFree}
+                    className="w-full p-3 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#16956C] focus:border-transparent disabled:bg-gray-50 disabled:text-gray-500"
                   >
                     {selectedSubjects[0] ? (
                       TOPICS_BY_SUBJECT[selectedSubjects[0].toLowerCase()]?.map(
@@ -423,6 +464,16 @@ const PracticeConfigModal = ({ isOpen, onClose }) => {
                       </option>
                     )}
                   </select>
+                  {isFree && (
+                    <button
+                      type="button"
+                      onClick={() => requirePremium("Choosing a topic")}
+                      className="mt-1.5 flex items-center gap-1 text-xs font-medium text-amber-700"
+                    >
+                      <LuLock className="h-3 w-3" /> Free practice uses Random topics.
+                      Pick any topic with Premium.
+                    </button>
+                  )}
                 </div>
 
                 {/* Time-based specific options */}
@@ -493,15 +544,19 @@ const PracticeConfigModal = ({ isOpen, onClose }) => {
                     >
                       UTME
                     </button>
+                    {/* No WAEC questions in the bank yet, so it can't be
+                        picked. Remove `disabled` and the badge once there
+                        are; the server already accepts examtype=WAEC. */}
                     <button
                       type="button"
-                      onClick={() => setExamType("WAEC")}
-                      className={`flex-1 py-3 px-4 rounded-lg border transition-colors ${
-                        examType === "WAEC"
-                          ? "border-[#16956C] bg-[#E7F7F2] text-[#16956C]"
-                          : "border-gray-200 text-gray-700"
-                      }`}
+                      disabled
+                      aria-disabled="true"
+                      title="WAEC questions are coming soon"
+                      className="relative flex-1 cursor-not-allowed rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-gray-400"
                     >
+                      <span className="absolute -top-2 -right-2 whitespace-nowrap rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        Coming soon
+                      </span>
                       WAEC
                     </button>
                   </div>
@@ -510,12 +565,27 @@ const PracticeConfigModal = ({ isOpen, onClose }) => {
 
               {/* Modal Footer */}
               <div className="p-5 border-t">
+                {isFree && (
+                  <p
+                    className={`mb-2 text-center text-xs font-medium ${
+                      trialUsedUp ? "text-red-500" : "text-gray-500"
+                    }`}
+                  >
+                    {trialUsedUp
+                      ? "You've used all your free practices."
+                      : `${freeLeft} of ${freeLimit} free practice${freeLimit === 1 ? "" : "s"} left`}
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={handleStartPractice}
-                  className="w-full py-3 px-4 bg-[#16956C] text-white rounded-full font-medium hover:bg-[#138055] transition-colors"
+                  className={`w-full py-3 px-4 text-white rounded-full font-medium transition-colors ${
+                    trialUsedUp
+                      ? "bg-gradient-to-r from-amber-500 to-yellow-500"
+                      : "bg-[#16956C] hover:bg-[#138055]"
+                  }`}
                 >
-                  Start Practice
+                  {trialUsedUp ? "Subscribe to keep practising" : "Start Practice"}
                 </button>
               </div>
             </motion.div>

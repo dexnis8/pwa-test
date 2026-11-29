@@ -40,6 +40,11 @@ import DuelRunner from "./pages/DuelRunner";
 import DuelResult from "./pages/DuelResult";
 import DuelReview from "./pages/DuelReview";
 import DuelQueue from "./pages/DuelQueue";
+import Subscribe from "./pages/Subscribe";
+import PaystackCallback from "./pages/PaystackCallback";
+import BankTransfer from "./pages/BankTransfer";
+import Referrals from "./pages/Referrals";
+import Withdraw from "./pages/Withdraw";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 
 function App() {
@@ -232,6 +237,57 @@ function App() {
             <MobileLayout>
               <ProtectedRoute>
                 <DuelReview />
+              </ProtectedRoute>
+            </MobileLayout>
+          }
+        />
+        {/* Premium subscription and referrals. */}
+        <Route
+          path="/subscribe"
+          element={
+            <MobileLayout>
+              <ProtectedRoute>
+                <Subscribe />
+              </ProtectedRoute>
+            </MobileLayout>
+          }
+        />
+        <Route
+          path="/subscribe/callback"
+          element={
+            <MobileLayout>
+              <ProtectedRoute>
+                <PaystackCallback />
+              </ProtectedRoute>
+            </MobileLayout>
+          }
+        />
+        <Route
+          path="/subscribe/bank-transfer"
+          element={
+            <MobileLayout>
+              <ProtectedRoute>
+                <BankTransfer />
+              </ProtectedRoute>
+            </MobileLayout>
+          }
+        />
+        <Route
+          path="/referrals"
+          element={
+            <MobileLayout>
+              <ProtectedRoute>
+                <Referrals />
+              </ProtectedRoute>
+            </MobileLayout>
+          }
+        />
+        <Route
+          path="/referrals/withdraw"
+          element={
+            <MobileLayout>
+              <ProtectedRoute>
+                <Withdraw />
               </ProtectedRoute>
             </MobileLayout>
           }

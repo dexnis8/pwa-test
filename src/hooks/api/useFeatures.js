@@ -182,6 +182,7 @@ export const useUpdateProfile = () => {
  */
 export const useQuestions = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const fetchQuestions = async (params) => {
     try {
       const { data } = await axiosInstance.get("/questions/practice", {
@@ -195,6 +196,9 @@ export const useQuestions = () => {
       });
 
       if (data.success) {
+        // A Free learner just spent one of their practices; the counters on
+        // the dashboard and in the practice setup should say so.
+        queryClient.invalidateQueries({ queryKey: ["subscription"] });
         return data.data;
       } else {
         throw new Error(data.message || "Failed to fetch questions");

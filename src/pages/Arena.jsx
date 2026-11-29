@@ -14,8 +14,11 @@ import {
   LuTrophy,
   LuUsers,
   LuZap,
+  LuCrown,
 } from "react-icons/lu";
 import { useSocket } from "../context/SocketProvider";
+import { useUpgrade } from "../context/UpgradeProvider";
+import { useSubscription } from "../hooks/api/useSubscription";
 import { CLIENT_EVENTS } from "../lib/socketEvents";
 import {
   useLobby,
@@ -76,10 +79,16 @@ const Arena = () => {
 
   const inviteCount = invites?.invites?.length || 0;
   const liveCount = active?.live?.length || 0;
+  const { data: plan } = useSubscription();
+  const isFree = plan?.subscription?.isPremium === false;
 
   return (
     <div className="pb-4">
       <ArenaHeader profile={profile} />
+
+      {/* Duels are Premium. A Free learner can look around; playing asks
+          them to subscribe (every way in is also refused by the API). */}
+      {isFree && <PremiumBanner />}
 
       {/* Resume banner: the visible half of "challenges survive a logout". */}
       {liveCount > 0 && (
@@ -121,6 +130,32 @@ const Arena = () => {
       </AnimatePresence>
 
       <NewDuelFab />
+    </div>
+  );
+};
+
+// ── Premium banner ───────────────────────────────────────────────────────────
+
+const PremiumBanner = () => {
+  const navigate = useNavigate();
+  return (
+    <div className="px-4 pt-3">
+      <div className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-yellow-500 text-white">
+          <LuCrown className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <p className="min-w-0 flex-1 text-xs text-amber-800">
+          <b className="block text-sm">Duels are a Premium feature</b>
+          Subscribe to challenge friends and play Quick Match.
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate("/subscribe")}
+          className="shrink-0 rounded-full bg-[#16956C] px-3 py-1.5 text-xs font-bold text-white active:scale-95"
+        >
+          Subscribe
+        </button>
+      </div>
     </div>
   );
 };
@@ -391,6 +426,7 @@ const Tab = ({ id, tab, setTab, label, badge }) => (
 const NewDuelFab = () => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const { requirePremium } = useUpgrade();
 
   return (
     <>
@@ -441,7 +477,10 @@ const NewDuelFab = () => {
 
           <button
             type="button"
-            onClick={() => setOpen((v) => !v)}
+            onClick={() => {
+              if (!open && !requirePremium("Duels")) return;
+              setOpen((v) => !v);
+            }}
             aria-label={open ? "Close duel menu" : "Start a duel"}
             aria-haspopup="menu"
             aria-expanded={open}
@@ -519,7 +558,10 @@ const OpenTab = () => {
   const acceptMutation = useAcceptChallenge();
   const navigate = useNavigate();
 
+  const { requirePremium } = useUpgrade();
+
   const handleAccept = async (challengeId) => {
+    if (!requirePremium("Duels")) return;
     try {
       const result = await acceptMutation.mutateAsync(challengeId);
       navigate(`/duel/${challengeId}`, { state: { format: result?.format } });

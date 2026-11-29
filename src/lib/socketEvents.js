@@ -28,6 +28,10 @@ export const SERVER_EVENTS = {
   NOTIFICATION_NEW: "notification:new",
 
   PRESENCE_CHANGED: "presence:changed",
+
+  // This device was signed out: the account signed in on another device, or
+  // an admin ended the session.
+  SESSION_REVOKED: "session:revoked",
 };
 
 export const CLIENT_EVENTS = {

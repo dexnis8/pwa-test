@@ -1,7 +1,8 @@
 ﻿import axios from "axios";
 import { normalizeError } from "./apiError";
 import tokenManager, { isRefreshRejected } from "./tokenManager";
-import { resetAnalytics } from "./analytics";
+import { endSession } from "./sessionEnd";
+import { announcePremiumRequired, PREMIUM_CODES } from "./premium";
 
 // Vite sets PROD for `vite build` and DEV for `vite dev`, so the API target
 // follows the build mode automatically: running locally talks to the local
@@ -34,21 +35,8 @@ if (
 
 let refreshPromise = null;
 
-/**
- * The session is over and cannot be renewed: forget it and go to sign-in.
- *
- * This is a sign-out too, just not one anybody pressed, so analytics is reset
- * before the redirect — the redirect reloads the page and would cut it off.
- * Already on an auth screen there is nowhere better to go, and reloading it
- * would only loop.
- */
-const endSession = () => {
-  tokenManager.clearTokens();
-  resetAnalytics();
-  if (!window.location.pathname.startsWith("/auth")) {
-    window.location.href = "/auth/signin";
-  }
-};
+// endSession (lib/sessionEnd.js): the session is over and cannot be renewed —
+// forget it and go to sign-in, optionally saying why.
 
 /**
  * Attaches the normalized form to the error and hands it back.
@@ -99,6 +87,28 @@ axiosInstance.interceptors.response.use(
   async (error) => {
     // Get the original request config
     const originalRequest = error.config;
+    const status = error.response?.status;
+    const code = error.response?.data?.code;
+
+    // This device's session was ended because the account signed in on
+    // another device (the API allows one at a time), or an admin ended it.
+    // A refresh cannot bring it back, so skip it and say why on sign-in.
+    if (status === 401 && code === "SESSION_REVOKED" && !originalRequest?.skipAuthRefresh) {
+      error.handledByAuthFlow = true;
+      endSession(
+        error.response?.data?.reason === "signed_out" ? "signed_out" : "other_device",
+      );
+      return Promise.reject(decorate(error));
+    }
+
+    // A Premium feature, or the free practices are used up. The upgrade
+    // sheet is the answer, not a red toast — every launch path (practice,
+    // play again, exam, duel invite, rematch...) ends up here.
+    if (status === 403 && PREMIUM_CODES.has(code)) {
+      error.handledByUpgradeFlow = true;
+      announcePremiumRequired({ code, message: error.response?.data?.message });
+      return Promise.reject(decorate(error));
+    }
 
     // Check if error is due to token expiration (401 Unauthorized). The API
     // answers a missing, invalid or expired access token with 401; a 403

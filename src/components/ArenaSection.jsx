@@ -1,6 +1,7 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { useDuelProfile, useActiveChallenges } from "../hooks/api/useDuel";
+import { useSubscription } from "../hooks/api/useSubscription";
 
 /**
  * The 1v1 entry point, as a flat list row rather than a card.
@@ -14,6 +15,9 @@ const ArenaSection = () => {
   const navigate = useNavigate();
   const { data: duelProfile } = useDuelProfile();
   const { data: active } = useActiveChallenges();
+
+  const { data: plan } = useSubscription();
+  const isFree = plan?.subscription?.isPremium === false;
 
   const resumable = active?.live?.[0];
   const pendingInvites = active?.invites?.length || 0;
@@ -33,6 +37,10 @@ const ArenaSection = () => {
         {alert ? (
           <span className="shrink-0 rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-bold tracking-wide text-red-600 uppercase ring-1 ring-red-100">
             {alert}
+          </span>
+        ) : isFree ? (
+          <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold tracking-wide text-amber-700 uppercase ring-1 ring-amber-100">
+            Premium
           </span>
         ) : (
           <span className="shrink-0 text-[10px] font-bold tracking-widest text-gray-400 uppercase">
