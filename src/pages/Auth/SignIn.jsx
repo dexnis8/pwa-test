@@ -6,9 +6,12 @@ import { z } from "zod";
 import { FaFacebookF } from "react-icons/fa";
 import { FcGoogle } from "react-icons/fc";
 import BeatLoader from "react-spinners/BeatLoader";
+import { LuInfo } from "react-icons/lu";
 import { useLogin } from "../../hooks/api/useAuth";
 import { useDispatch } from "react-redux";
 import { setFullName, setInterests } from "../../redux/slices/profileSlice";
+import SessionTakeoverPanel from "../../components/auth/SessionTakeoverPanel";
+import { consumeSignoutReason } from "../../lib/sessionEnd";
 
 // Define validation schema with zod
 const signInSchema = z.object({
@@ -56,6 +59,10 @@ export const SignIn = () => {
   const dispatch = useDispatch();
   const location = useLocation();
   const loginMutation = useLogin();
+  // Set when the account is signed in on another device: { info, credentials }.
+  const [elsewhere, setElsewhere] = useState(null);
+  // Why the last session ended, read once — e.g. signed in on another device.
+  const [signoutReason] = useState(() => consumeSignoutReason());
 
   const {
     register,
@@ -68,6 +75,18 @@ export const SignIn = () => {
       password: "",
     },
   });
+
+  /** Where a successful sign-in goes, however it happened. */
+  const finishSignIn = (result) => {
+    if (result?.data?.isProfileComplete) {
+      const from = location.state?.from?.pathname || "/dashboard";
+      navigate(from, { replace: true });
+      dispatch(setInterests(result.data.subjectsOfInterest));
+      dispatch(setFullName(result.data.fullName));
+    } else {
+      navigate("/profile/complete", { replace: true });
+    }
+  };
 
   const onSubmit = async (data) => {
     try {
@@ -86,16 +105,18 @@ export const SignIn = () => {
         return;
       }
 
-      if (result?.data.isProfileComplete) {
-        const from = location.state?.from?.pathname || "/dashboard";
-        navigate(from, { replace: true });
-        dispatch(setInterests(result.data.subjectsOfInterest));
-        dispatch(setFullName(result.data.fullName));
-      } else {
-        navigate("/profile/complete", { replace: true });
-      }
+      finishSignIn(result);
     } catch (error) {
-      // Error handling is done in the mutation
+      // One device at a time: offer to move the session here.
+      const body = error?.response?.data;
+      if (error?.response?.status === 409 && body?.code === "ACTIVE_SESSION_ELSEWHERE") {
+        setElsewhere({
+          info: body.data || {},
+          credentials: { username: data.username, password: data.password },
+        });
+        return;
+      }
+      // Every other failure is reported by the mutation's error handling.
       console.error("Sign in error:", error);
     }
   };
@@ -104,8 +125,31 @@ export const SignIn = () => {
     setShowPassword(!showPassword);
   };
 
+  if (elsewhere) {
+    return (
+      <div className="flex flex-col h-full text-white">
+        <SessionTakeoverPanel
+          credentials={elsewhere.credentials}
+          info={elsewhere.info}
+          onSignedIn={finishSignIn}
+          onCancel={() => setElsewhere(null)}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col h-full text-white">
+      {signoutReason && (
+        <div className="mb-6 flex items-start gap-2 rounded-xl bg-white/10 p-3 text-sm text-white ring-1 ring-white/25">
+          <LuInfo className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            {signoutReason === "other_device"
+              ? "You were signed out because your account was signed in on another device. Pace works on one device at a time."
+              : "Your session ended. Please sign in again."}
+          </p>
+        </div>
+      )}
       <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col flex-1">
         {/* Username/Phone Number Input */}
         <div className="mb-6">

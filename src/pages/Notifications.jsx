@@ -29,6 +29,20 @@ const ICONS = {
   mission_complete: "✅",
   streak_reminder: "🔥",
   system: "📣",
+  subscription_activated: "👑",
+  payment_rejected: "⚠️",
+  referral_reward: "🎁",
+  withdrawal_paid: "💸",
+  withdrawal_rejected: "⚠️",
+};
+
+// Payment and referral notifications open the screen they are about.
+const ACCOUNT_LINKS = {
+  subscription_activated: "/profile",
+  payment_rejected: "/subscribe/bank-transfer",
+  referral_reward: "/referrals",
+  withdrawal_paid: "/referrals",
+  withdrawal_rejected: "/referrals",
 };
 
 const relativeTime = (date) => {
@@ -51,6 +65,11 @@ const Notifications = () => {
 
   const handleOpen = (notification) => {
     if (!notification.readAt) markRead.mutate(notification._id);
+
+    if (ACCOUNT_LINKS[notification.type]) {
+      navigate(ACCOUNT_LINKS[notification.type]);
+      return;
+    }
 
     // Every duel notification carries enough to deep-link straight to the
     // thing it is about — a notification you cannot act on is just noise.
@@ -144,7 +163,7 @@ const Notifications = () => {
         <EmptyState
           icon="🔔"
           title="Nothing here yet"
-          body="Challenge results, invites and rank-ups will show up here."
+          body="Challenge results, invites, payments and referral earnings will show up here."
         />
       )}
     </div>

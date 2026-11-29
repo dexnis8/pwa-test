@@ -6,6 +6,7 @@ import { useDispatch } from "react-redux";
 import { resetProfile } from "../../redux/slices/profileSlice.js";
 import { identify, resetAnalytics, track } from "../../lib/analytics";
 import { normalizeError } from "../../lib/apiError";
+import { getDeviceId } from "../../lib/device";
 
 /**
  * Resends during the verification currently in progress. Every resend is a
@@ -17,10 +18,25 @@ import { normalizeError } from "../../lib/apiError";
  */
 let otpResendCount = 0;
 
+/** Stores a signed-in session from any sign-in response. */
+const storeSignIn = (data) => {
+  const { token, refreshToken, expiresIn = 3600 } = data.data;
+  tokenManager.setTokens(token, refreshToken, expiresIn);
+  identify(data.data._id, {
+    isProfileComplete: data.data.isProfileComplete,
+    role: data.data.role,
+  });
+};
+
 export const useLogin = () => {
   return useMutation({
     mutationFn: async (credentials) => {
-      const { data } = await axiosInstance.post("/auth/sign-in", credentials);
+      // The device id lets the API tell this phone signing in again from a
+      // second device (one signed-in device per account).
+      const { data } = await axiosInstance.post("/auth/sign-in", {
+        ...credentials,
+        deviceId: getDeviceId(),
+      });
       return data;
     },
     onSuccess: (data) => {
@@ -35,23 +51,54 @@ export const useLogin = () => {
         return;
       }
 
-      // Extract tokens and expiry from response
-      const { token, refreshToken, expiresIn = 3600 } = data.data;
-
-      // Store tokens using token manager
-      tokenManager.setTokens(token, refreshToken, expiresIn);
-
-      identify(data.data._id, {
-        isProfileComplete: data.data.isProfileComplete,
-        role: data.data.role,
-      });
+      storeSignIn(data);
       track("signed_in");
 
       showToast.success("Successfully logged in!");
     },
-    meta: { errorMessage: "Couldn't sign you in. Check your details." },
+    meta: {
+      errorMessage: "Couldn't sign you in. Check your details.",
+      // Answered by the sign-in screen's "signed in elsewhere" panel.
+      silentCodes: ["ACTIVE_SESSION_ELSEWHERE"],
+    },
   });
 };
+
+/**
+ * The account is signed in on another device. Texts a code to the account's
+ * phone; entering it (useTakeoverSignIn) signs the other device out.
+ */
+export const useTakeoverOtp = () =>
+  useMutation({
+    mutationFn: async ({ username, password }) => {
+      const { data } = await axiosInstance.post("/auth/sign-in/takeover/send-otp", {
+        username,
+        password,
+        deviceId: getDeviceId(),
+      });
+      return data?.data;
+    },
+    meta: { errorMessage: "Couldn't send the code. Try again shortly." },
+  });
+
+export const useTakeoverSignIn = () =>
+  useMutation({
+    mutationFn: async ({ username, password, otp }) => {
+      const { data } = await axiosInstance.post("/auth/sign-in/takeover", {
+        username,
+        password,
+        otp,
+        deviceId: getDeviceId(),
+      });
+      return data;
+    },
+    onSuccess: (data) => {
+      storeSignIn(data);
+      track("signed_in", { takeover: true });
+      showToast.success(data?.message || "Signed in. Your other device was signed out.");
+    },
+    meta: { errorMessage: "Couldn't verify that code." },
+  });
 
 export const useSignup = () => {
   const dispatch = useDispatch();
@@ -60,6 +107,7 @@ export const useSignup = () => {
       const response = await axiosInstance.post("/auth/sign-up", userData);
       return response.data;
     },
+    // The sign-up form shows a bad referral code against the field itself.
     onSuccess: (data) => {
       // Identified here, before the phone is verified and before there is a
       // session: this is the moment the anonymous visitor from the landing page
@@ -73,7 +121,10 @@ export const useSignup = () => {
       // function, not an action, so the profile was never actually cleared.
       dispatch(resetProfile());
     },
-    meta: { errorMessage: "Couldn't create your account." },
+    meta: {
+      errorMessage: "Couldn't create your account.",
+      silentCodes: ["REFERRAL_CODE_INVALID"],
+    },
   });
 };
 
@@ -177,6 +228,8 @@ export const useVerifyPhone = () => {
       const response = await axiosInstance.post("/auth/verify-phone", {
         phoneNumber,
         otp,
+        // Verifying signs the learner in, which starts this device's session.
+        deviceId: getDeviceId(),
       });
       return response.data;
     },

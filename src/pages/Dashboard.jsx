@@ -1,7 +1,11 @@
 import React from "react";
 import { useSelector } from "react-redux";
-import { useOutletContext } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { selectPersonalInfo } from "../redux/slices/profileSlice";
+import PlanBadge from "../components/subscription/PlanBadge";
+import TrialBanner from "../components/subscription/TrialBanner";
+import { useSubscription } from "../hooks/api/useSubscription";
+import { formatNaira } from "../lib/money";
 import PracticeNudgeCard from "../components/PracticeNudgeCard";
 import ArenaSection from "../components/ArenaSection";
 import LiveQuizSection from "../components/LiveQuizSection";
@@ -21,13 +25,25 @@ const Dashboard = () => {
   // The practice modal is owned by DashboardLayout so the centre nav button can
   // open it from any tab; this is the same opener that button uses.
   const { openPracticeModal } = useOutletContext() ?? {};
+  const navigate = useNavigate();
+  const { data: subscription } = useSubscription();
+  const isPremium = subscription?.subscription?.isPremium;
 
   return (
     <div className="p-6">
-      <h1 className="mb-1 text-2xl font-bold text-[#16956C]">Hi, {name}</h1>
+      <div className="mb-1 flex items-center justify-between gap-3">
+        <h1 className="truncate text-2xl font-bold text-[#16956C]">Hi, {name}</h1>
+        {/* Premium or Free, at a glance. A Free badge leads to the plans. */}
+        <PlanBadge
+          isPremium={isPremium}
+          onClick={isPremium === false ? () => navigate("/subscribe") : undefined}
+        />
+      </div>
       <p className="mb-6 text-base text-gray-700">
         Ready for today&apos;s questions?
       </p>
+
+      <TrialBanner data={subscription} />
 
       <PracticeNudgeCard onPractice={openPracticeModal} />
 
@@ -37,7 +53,11 @@ const Dashboard = () => {
 
       {/* Referral link */}
       <section className="mt-5 border-t border-gray-100 pt-5">
-        <button className="flex w-full items-center gap-3 text-left transition-opacity active:opacity-70">
+        <button
+          type="button"
+          onClick={() => navigate("/referrals")}
+          className="flex w-full items-center gap-3 text-left transition-opacity active:opacity-70"
+        >
           <svg
             className="h-5 w-5 shrink-0 text-[#16956C]"
             viewBox="0 0 24 24"
@@ -76,6 +96,10 @@ const Dashboard = () => {
           <span className="text-gray-700">
             Refer your{" "}
             <span className="font-semibold text-[#16956C]">friends</span>
+            <span className="block text-xs text-gray-500">
+              Earn {formatNaira(subscription?.plan?.referralRewardKobo ?? 50000)} when
+              each friend subscribes
+            </span>
           </span>
         </button>
       </section>

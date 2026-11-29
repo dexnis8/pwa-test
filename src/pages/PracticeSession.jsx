@@ -81,6 +81,12 @@ const PracticeSession = () => {
   const [answerLog, setAnswerLog] = useState([]);
   const startedAtRef = useRef(Date.now());
   const submittedRef = useRef(false);
+  // Starting a session costs a Free learner one of their free practices, so
+  // the load below must run once per visit. React's StrictMode (development
+  // only) runs mount effects twice on purpose, which used to issue two
+  // sessions — two sets of questions, the second replacing the first — and
+  // spend two trials. A ref survives that re-run, so it can stop it.
+  const loadStartedRef = useRef(false);
 
   const { fetchQuestions, isLoading, error } = useQuestions();
   const { gradeAnswer, submitSession } = usePracticeGrading();
@@ -119,6 +125,9 @@ const PracticeSession = () => {
 
   // Load questions from API
   useEffect(() => {
+    if (loadStartedRef.current) return;
+    loadStartedRef.current = true;
+
     const loadQuestions = async () => {
       const data = await fetchQuestions({
         mode,

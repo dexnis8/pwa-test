@@ -3,6 +3,9 @@ import { Link } from "react-router-dom";
 import { useLogout } from "../hooks/api/useAuth";
 import { useProfile } from "../hooks/api/useFeatures";
 import { BeatLoader } from "react-spinners";
+import PlanBadge from "../components/subscription/PlanBadge";
+import SubscriptionCard from "../components/subscription/SubscriptionCard";
+import ReferralCard from "../components/referral/ReferralCard";
 
 const Profile = () => {
   const { data, isLoading, error, refetch } = useProfile();
@@ -111,9 +114,12 @@ const Profile = () => {
               <h2 className="text-xl font-bold uppercase tracking-wide mb-1">
                 {profileData.fullName || ""}
               </h2>
-              <p className="text-gray-500 mb-4">
+              <p className="text-gray-500 mb-2">
                 @{profileData.username || ""}
               </p>
+              <div className="mb-4 flex justify-center">
+                <PlanBadge isPremium={profileData.subscription?.isPremium} />
+              </div>
             </>
           )}
 
@@ -125,6 +131,12 @@ const Profile = () => {
             Edit profile
           </Link>
         </div>
+      </div>
+
+      {/* Subscription and referrals */}
+      <div className="px-6 space-y-4 mb-6">
+        <SubscriptionCard />
+        <ReferralCard />
       </div>
 
       {/* Stats Section */}

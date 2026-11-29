@@ -50,6 +50,11 @@ const reportMutationError = (error, _vars, _ctx, mutation) => {
   captureApiError(error, { source: "mutation" });
 
   if (meta?.silentError) return;
+  // A screen that answers a specific API `code` itself (the sign-in screen's
+  // "signed in on another device" panel, say) lists it here, and every other
+  // failure of the same mutation still toasts as usual.
+  const code = error?.response?.data?.code;
+  if (code && meta?.silentCodes?.includes(code)) return;
   showToast.apiError(error, meta?.errorMessage);
 };
 

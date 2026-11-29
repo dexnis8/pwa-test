@@ -10,6 +10,11 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useSignup } from "../../hooks/api/useAuth";
 import { showToast } from "../../lib/toast.jsx";
 import BeatLoader from "react-spinners/BeatLoader";
+import {
+  normalizeReferralCode,
+  getStoredReferralCode,
+  clearStoredReferralCode,
+} from "../../lib/referral";
 
 // Define validation schema with zod
 const signUpSchema = z
@@ -40,6 +45,14 @@ const signUpSchema = z
       .min(1, "Password is required")
       .min(8, "Password must be at least 8 characters"),
     confirmPassword: z.string().min(1, "Confirm password is required"),
+    // Optional. 6–10 letters/digits, any case — the API upper-cases it.
+    // Learners' codes are six letters; partners' can be up to ten.
+    refCode: z
+      .string()
+      .trim()
+      .refine((value) => value === "" || /^[A-Za-z0-9]{6,10}$/.test(value), {
+        message: "Referral codes are 6–10 letters or numbers, e.g. DWCRFG",
+      }),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords do not match",
@@ -52,11 +65,14 @@ export const SignUp = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const signupMutation = useSignup();
   const [searchParams] = useSearchParams();
-  const refCode = searchParams.get("ref");
+  // From the link they followed, or one captured earlier in this visit.
+  const linkedCode =
+    normalizeReferralCode(searchParams.get("ref")) || getStoredReferralCode();
 
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(signUpSchema),
@@ -65,26 +81,39 @@ export const SignUp = () => {
       phoneNumber: "",
       password: "",
       confirmPassword: "",
+      refCode: linkedCode || "",
     },
   });
 
   const onSubmit = async (data) => {
     try {
       // Remove confirmPassword before sending to API
-      const { confirmPassword, ...signupData } = data;
+      const { confirmPassword, refCode, ...signupData } = data;
+      const code = refCode ? refCode.trim().toUpperCase() : "";
 
       // Call the mutation directly
       await signupMutation.mutateAsync({
         ...signupData,
-        refCode,
+        ...(code ? { refCode: code } : {}),
       });
+
+      clearStoredReferralCode();
 
       // Navigate to phone verification step with the phone number
       navigate("/auth/verify-phone", {
         state: { phoneNumber: data.phoneNumber },
       });
-    } catch {
-      // Error handling is done in the mutation
+    } catch (error) {
+      // A code that doesn't exist is shown on the field; everything else is
+      // reported by the mutation's error handling.
+      if (error?.response?.data?.code === "REFERRAL_CODE_INVALID") {
+        setError("refCode", {
+          type: "server",
+          message:
+            error.response.data.message ||
+            "That referral code wasn't found. Check it, or leave it empty.",
+        });
+      }
     }
   };
 
@@ -247,6 +276,30 @@ export const SignUp = () => {
               {errors.confirmPassword.message}
             </p>
           )}
+        </div>
+
+        {/* Referral Code Input (optional) */}
+        <div className="mb-8">
+          <label htmlFor="refCode" className="block mb-2 text-white">
+            Referral code <span className="text-white/60">(optional)</span>
+          </label>
+          <input
+            type="text"
+            id="refCode"
+            maxLength={10}
+            autoCapitalize="characters"
+            autoComplete="off"
+            {...register("refCode")}
+            placeholder="e.g. DWCRFG"
+            className="w-full bg-transparent border-b border-white/50 focus:border-white py-2 text-white uppercase tracking-widest placeholder-white/50 placeholder:normal-case placeholder:tracking-normal outline-none"
+          />
+          {errors.refCode ? (
+            <p className="text-red-200 text-sm mt-1">{errors.refCode.message}</p>
+          ) : linkedCode ? (
+            <p className="text-white/70 text-xs mt-1">
+              Added from your invite link.
+            </p>
+          ) : null}
         </div>
 
         {/* Sign Up Button */}

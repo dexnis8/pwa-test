@@ -1,6 +1,7 @@
 import { io } from "socket.io-client";
 import tokenManager from "./tokenManager";
 import { CLIENT_EVENTS } from "./socketEvents";
+import { endSession } from "./sessionEnd";
 
 /**
  * One socket connection for the whole app.
@@ -69,6 +70,13 @@ export const connectSocket = () => {
    */
   socket.on("connect_error", async (error) => {
     const reason = String(error?.message || "");
+
+    // The session behind this token was ended — by a sign-in on another
+    // device, or otherwise. Refreshing cannot help; sign out and say why.
+    if (reason === "session_revoked" || reason === "session_ended") {
+      endSession(reason === "session_revoked" ? "other_device" : "signed_out");
+      return;
+    }
 
     if (reason !== "token_expired" && reason !== "unauthorized") return;
     if (refreshing) return;
