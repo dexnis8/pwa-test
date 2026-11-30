@@ -27,7 +27,7 @@ export default defineConfig({
       manifest: {
         name: "The Pace App",
         short_name: "Pace App",
-        description: "Pace management application",
+        description: "Pace App management application",
         theme_color: "#ffffff", //"#3DD7A1"
         background_color: "#ffffff",
         start_url: ".",

@@ -69,7 +69,7 @@ const Subscribe = () => {
 
   return (
     <div className="flex min-h-screen flex-col bg-gray-50">
-      <GreenPageHeader title="Go Premium" subtitle="Everything Pace has, for one price" />
+      <GreenPageHeader title="Go Premium" subtitle="Everything Pace App has, for one price" />
 
       <div className="-mt-6 flex flex-col gap-4 px-5 pb-10">
         {cancelled && (

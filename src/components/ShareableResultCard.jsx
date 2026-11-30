@@ -36,7 +36,7 @@ const ShareableResultCard = ({
 }) => {
   const cardRef = useRef(null);
   const personalInfo = useSelector(selectPersonalInfo);
-  const username = personalInfo?.fullName?.split(" ")[0] || "Pace Learner";
+  const username = personalInfo?.fullName?.split(" ")[0] || "Pace App Learner";
   const percentage = totalQuestions
     ? Math.round((score / totalQuestions) * 100)
     : 0;

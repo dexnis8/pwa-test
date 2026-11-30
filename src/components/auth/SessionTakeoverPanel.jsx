@@ -7,7 +7,7 @@ import { timeAgo } from "../../lib/money";
 /**
  * Shown on sign-in when the account is already signed in on another device.
  *
- * Pace allows one signed-in device per account. The owner can move the
+ * Pace App allows one signed-in device per account. The owner can move the
  * session here by entering a code texted to the account's phone, which signs
  * the other device out — someone who only knows the password cannot.
  */
@@ -70,7 +70,7 @@ const SessionTakeoverPanel = ({ credentials, info, onSignedIn, onCancel }) => {
       </div>
 
       <p className="text-sm text-white/90">
-        Pace works on one device at a time.{" "}
+        Pace App works on one device at a time.{" "}
         {step === "prompt"
           ? `To use it here instead, we'll text a code to ${sentTo}. Entering it signs the other device out.`
           : `Enter the 6-digit code we sent to ${sentTo}.`}

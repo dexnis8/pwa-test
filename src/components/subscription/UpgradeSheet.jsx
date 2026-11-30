@@ -25,8 +25,8 @@ const UpgradeSheet = ({ open, detail, plan, onSubscribe, onClose }) => {
       : "Unlock this with Premium";
 
   const body = exhausted
-    ? "Subscribe to keep practising — and get everything else Pace has."
-    : detail?.message || "Subscribe to unlock it, and everything else Pace has.";
+    ? "Subscribe to keep practising — and get everything else Pace App has."
+    : detail?.message || "Subscribe to unlock it, and everything else Pace App has.";
 
   return (
     <AnimatePresence>

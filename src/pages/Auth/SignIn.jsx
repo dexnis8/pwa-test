@@ -145,7 +145,7 @@ export const SignIn = () => {
           <LuInfo className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
             {signoutReason === "other_device"
-              ? "You were signed out because your account was signed in on another device. Pace works on one device at a time."
+              ? "You were signed out because your account was signed in on another device. Pace App works on one device at a time."
               : "Your session ended. Please sign in again."}
           </p>
         </div>

@@ -56,8 +56,8 @@ const ReferralCard = () => {
             type="button"
             onClick={() =>
               shareText({
-                title: "Join me on Pace",
-                text: `I'm preparing for JAMB on Pace. Sign up with my code ${code}:`,
+                title: "Join me on Pace App",
+                text: `I'm preparing for JAMB on Pace App. Sign up with my code ${code}:`,
                 url: referralLink(code),
               })
             }
