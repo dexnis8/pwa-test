@@ -1,14 +1,18 @@
 import React, { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useSelector } from "react-redux";
 import { motion } from "framer-motion";
 import { useDuelResult, useDuelReview, useRematch } from "../hooks/api/useDuel";
 import { showToast } from "../lib/toast";
+import { normalizeError } from "../lib/apiError";
+import { selectPersonalInfo } from "../redux/slices/profileSlice";
 import {
   Avatar,
   RankBadge,
   HeadToHead,
   Medal,
   Spinner,
+  ErrorState,
   titleCase,
   SUBJECT_ICONS,
 } from "../components/duel/DuelPrimitives";
@@ -24,19 +28,50 @@ import {
 const DuelResult = () => {
   const { id: challengeId } = useParams();
   const navigate = useNavigate();
-  const { data, isLoading } = useDuelResult(challengeId);
-  const { data: review } = useDuelReview(challengeId);
+  const me = useSelector(selectPersonalInfo);
+  const { data, isLoading, error, refetch } = useDuelResult(challengeId);
+  const { data: review } = useDuelReview(challengeId, { enabled: Boolean(data) });
   const rematchMutation = useRematch();
   const [rematchSent, setRematchSent] = useState(false);
 
   if (isLoading) return <Spinner label="Working out the result…" />;
-  if (!data) return null;
+
+  if (!data) {
+    const { status, message } = normalizeError(error, "That result didn't load.");
+    const toArena = {
+      label: "Back to the Arena",
+      onClick: () => navigate("/challenges"),
+    };
+
+    // Not over yet: the duel screen knows whether that means playing or waiting.
+    if (status === 409) {
+      return (
+        <ErrorState
+          icon="⏳"
+          title="This duel isn't finished yet"
+          body="You'll see the result here once both of you have played."
+          onRetry={() => navigate(`/duel/${challengeId}`, { replace: true })}
+          retryLabel="Go to the duel"
+          secondary={toArena}
+        />
+      );
+    }
+
+    return (
+      <ErrorState title={message} onRetry={() => refetch()} secondary={toArena} />
+    );
+  }
 
   const { you, opponent, progression, isDraw, won } = data;
 
   const handleRematch = async () => {
     try {
-      await rematchMutation.mutateAsync(challengeId);
+      const rematch = await rematchMutation.mutateAsync(challengeId);
+      // They had already asked for one, so it is on.
+      if (rematch?.accepted) {
+        navigate(`/duel/${rematch.challengeId}`);
+        return;
+      }
       setRematchSent(true);
       showToast.success("Rematch sent.");
     } catch {
@@ -44,15 +79,23 @@ const DuelResult = () => {
     }
   };
 
+  // Out of the questions they reached: sudden death can end on the second of
+  // twenty, and winning it is not "5% accurate".
+  const reached = you?.answered || data.totalQuestions;
+
   const accuracy =
-    you?.correctCount != null && data.totalQuestions
-      ? Math.round((you.correctCount / data.totalQuestions) * 100)
+    you?.correctCount != null && reached
+      ? Math.round((you.correctCount / reached) * 100)
       : 0;
 
   const avgSeconds =
     you?.correctCount != null && you.totalAnswerMs
-      ? (you.totalAnswerMs / Math.max(1, data.totalQuestions) / 1000).toFixed(1)
+      ? `${(you.totalAnswerMs / Math.max(1, reached) / 1000).toFixed(1)}s`
       : "—";
+
+  // Everything this match did to their rating, missions included.
+  const ratingChange =
+    (progression?.ratingDelta ?? you?.ratingDelta ?? 0) + (progression?.missionRp || 0);
 
   const bannerClass = isDraw
     ? "from-gray-500 to-gray-600"
@@ -71,15 +114,7 @@ const DuelResult = () => {
           {isDraw ? "Draw" : won ? "You won!" : "You lost"}
         </motion.p>
         <p className="mt-1 text-center text-xs opacity-80">
-          {data.resultReason === "forfeit"
-            ? "By forfeit"
-            : data.resultReason === "abandon"
-              ? "Your opponent left"
-              : data.resultReason === "timeout"
-                ? "On the deadline"
-                : `${SUBJECT_ICONS[data.terms?.subject] || ""} ${titleCase(
-                    data.terms?.subject,
-                  )}`}
+          {reasonLine(data)}
         </p>
 
         <div className="mt-6 flex items-center justify-center gap-4">
@@ -88,7 +123,7 @@ const DuelResult = () => {
             score={you?.correctCount}
             points={you?.matchPoints}
             total={data.totalQuestions}
-            user={{ username: "You", image: data.myProfile?.student?.image }}
+            user={{ username: me?.fullName || "You", image: me?.avatarUrl }}
             winner={won}
           />
           <span className="text-2xl font-extrabold opacity-50">vs</span>
@@ -123,14 +158,14 @@ const DuelResult = () => {
               </p>
               <p className="text-2xl font-extrabold text-gray-900">
                 {progression?.ratingAfter ?? data.myProfile?.rating}
-                {progression?.ratingDelta != null && progression.ratingDelta !== 0 && (
+                {ratingChange !== 0 && (
                   <span
                     className={`ml-2 text-sm font-bold ${
-                      progression.ratingDelta > 0 ? "text-[#16956C]" : "text-red-500"
+                      ratingChange > 0 ? "text-[#16956C]" : "text-red-500"
                     }`}
                   >
-                    {progression.ratingDelta > 0 ? "+" : ""}
-                    {progression.ratingDelta}
+                    {ratingChange > 0 ? "+" : ""}
+                    {ratingChange}
                   </span>
                 )}
               </p>
@@ -140,7 +175,13 @@ const DuelResult = () => {
             )}
           </div>
 
-          {progression?.ratingDelta === 0 && (
+          {progression?.missionRp > 0 && (
+            <p className="mt-2 text-[11px] text-[#16956C]">
+              Includes +{progression.missionRp} RP from missions.
+            </p>
+          )}
+
+          {!data.terms?.ranked && (
             <p className="mt-2 text-[11px] text-gray-500">
               Friendly duel — pick Quick Match to play for rank.
             </p>
@@ -171,7 +212,7 @@ const DuelResult = () => {
 
         <div className="grid grid-cols-3 gap-2">
           <Stat label="Accuracy" value={`${accuracy}%`} />
-          <Stat label="Avg time" value={`${avgSeconds}s`} />
+          <Stat label="Avg time" value={avgSeconds} />
           <Stat label="Best streak" value={you?.longestStreak ?? 0} />
         </div>
 
@@ -249,6 +290,33 @@ const DuelResult = () => {
       </div>
     </div>
   );
+};
+
+/** Why it ended the way it did, from this learner's side of it. */
+const reasonLine = (data) => {
+  const { you, opponent, won, isDraw, resultReason, terms } = data;
+  const iLeft = you?.status === "forfeited";
+
+  if (resultReason === "void") return "This result was cancelled by an admin";
+  if (resultReason === "forfeit") return iLeft ? "You quit" : "Your opponent quit";
+  if (resultReason === "abandon") {
+    return iLeft ? "You left the match" : "Your opponent left the match";
+  }
+  if (resultReason === "timeout") {
+    if (iLeft) return "You ran out of time to play";
+    return opponent?.status === "forfeited"
+      ? "Your opponent ran out of time to play"
+      : "Time ran out";
+  }
+
+  // A loss on a level score needs explaining.
+  if (!isDraw && you && opponent && you.correctCount === opponent.correctCount) {
+    return won
+      ? "Level on answers — you won it on speed and streaks"
+      : "Level on answers — they won it on speed and streaks";
+  }
+
+  return `${SUBJECT_ICONS[terms?.subject] || ""} ${titleCase(terms?.subject)}`;
 };
 
 const PlayerColumn = ({ label, score, points, total, user, winner }) => (

@@ -5,6 +5,7 @@ import { useSelector } from "react-redux";
 import { selectPersonalInfo } from "../redux/slices/profileSlice";
 import { motion, AnimatePresence } from "framer-motion";
 import axiosInstance from "../lib/axios";
+import { showToast } from "../lib/toast.jsx";
 import { questionHtml } from "../lib/questionText";
 import {
   EXAM_DURATION_SECONDS,
@@ -268,6 +269,8 @@ const ExamSimulation = () => {
     try {
       const submittedAnswers = answersRef.current;
       const { data } = await axiosInstance.post("/exam/submit", {
+        // Names the paper this learner was issued; the API marks only that.
+        examSessionId: examData?.examSessionId,
         answers: submittedAnswers,
       });
 
@@ -308,6 +311,9 @@ const ExamSimulation = () => {
       }
     } catch (error) {
       console.error("Exam submission error:", error);
+      // A raw request: nothing else reports it. The answers are still here, so
+      // the learner can submit again.
+      showToast.apiError(error, "Couldn't submit your exam. Please try again.");
       setIsSubmitting(false);
       submissionStartedRef.current = false;
     }

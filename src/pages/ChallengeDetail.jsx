@@ -4,6 +4,7 @@ import {
   useChallenge,
   useAcceptChallenge,
   useCancelChallenge,
+  useDeclineChallenge,
 } from "../hooks/api/useDuel";
 import {
   Avatar,
@@ -29,6 +30,7 @@ const ChallengeDetail = () => {
   const { data, isLoading } = useChallenge(id);
   const acceptMutation = useAcceptChallenge();
   const cancelMutation = useCancelChallenge();
+  const declineMutation = useDeclineChallenge();
 
   if (isLoading) return <Spinner />;
 
@@ -52,6 +54,10 @@ const ChallengeDetail = () => {
   }
 
   const claimable = ["open", "pending_direct"].includes(data.status);
+  const invited = data.status === "pending_direct" && !data.isCreator;
+  const underWay =
+    data.isParticipant && ["matched", "in_progress"].includes(data.status);
+  const finished = data.isParticipant && data.status === "completed";
 
   const handleAccept = async () => {
     try {
@@ -165,10 +171,22 @@ const ChallengeDetail = () => {
 
         {!claimable && (
           <p className="rounded-xl bg-gray-100 px-4 py-3 text-center text-sm text-gray-600">
-            This challenge is {data.status.replace("_", " ")}.
+            {STATUS_LINES[data.status] || "This challenge is no longer open."}
           </p>
         )}
       </div>
+
+      {(underWay || finished) && (
+        <div className="fixed bottom-0 left-1/2 w-full max-w-md -translate-x-1/2 border-t border-gray-100 bg-white p-4">
+          <button
+            type="button"
+            onClick={() => navigate(finished ? `/duel/${id}/result` : `/duel/${id}`)}
+            className="w-full rounded-full bg-[#16956C] py-3.5 text-sm font-bold text-white"
+          >
+            {finished ? "See the result" : "Go to the duel"}
+          </button>
+        </div>
+      )}
 
       {claimable && (
         <div className="fixed bottom-0 left-1/2 w-full max-w-md -translate-x-1/2 border-t border-gray-100 bg-white p-4">
@@ -182,19 +200,44 @@ const ChallengeDetail = () => {
               Cancel this challenge
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={handleAccept}
-              disabled={acceptMutation.isPending}
-              className="w-full rounded-full bg-[#16956C] py-3.5 text-sm font-bold text-white disabled:opacity-50"
-            >
-              {acceptMutation.isPending ? "Joining…" : "Accept challenge"}
-            </button>
+            <div className="flex gap-2">
+              {invited && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    declineMutation.mutate(id, {
+                      onSuccess: () => navigate("/challenges"),
+                    })
+                  }
+                  disabled={declineMutation.isPending}
+                  className="flex-1 rounded-full border border-gray-200 py-3.5 text-sm font-bold text-gray-600 disabled:opacity-50"
+                >
+                  Decline
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleAccept}
+                disabled={acceptMutation.isPending}
+                className="flex-[1.4] rounded-full bg-[#16956C] py-3.5 text-sm font-bold text-white disabled:opacity-50"
+              >
+                {acceptMutation.isPending ? "Joining…" : "Accept challenge"}
+              </button>
+            </div>
           )}
         </div>
       )}
     </div>
   );
+};
+
+const STATUS_LINES = {
+  matched: "This challenge has been taken.",
+  in_progress: "This duel is being played now.",
+  completed: "This duel has finished.",
+  expired: "This challenge has expired.",
+  declined: "This challenge was declined.",
+  cancelled: "This challenge was cancelled.",
 };
 
 const Row = ({ label, value }) => (

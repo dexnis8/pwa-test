@@ -11,13 +11,13 @@ const resetPasswordSchema = z
     otp: z
       .string()
       .min(1, "OTP is required")
-      .length(4, "OTP must be exactly 4 digits")
-      .regex(/^\d{4}$/, "OTP must contain only numbers"),
+      .length(6, "OTP must be exactly 6 digits")
+      .regex(/^\d{6}$/, "OTP must contain only numbers"),
     username: z.string().trim().optional(),
     password: z
       .string()
       .min(1, "Password is required")
-      .min(6, "Password must be at least 6 characters"),
+      .min(8, "Password must be at least 8 characters"),
     confirmPassword: z.string().min(1, "Confirm password is required"),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -74,9 +74,9 @@ export const ResetPassword = () => {
     setShowConfirmPassword(!showConfirmPassword);
   };
 
-  // Helper function to format OTP input (keep only digits and limit to 4)
+  // Helper function to format OTP input (keep only digits and limit to 6)
   const formatOtpInput = (e) => {
-    const value = e.target.value.replace(/\D/g, "").substring(0, 4);
+    const value = e.target.value.replace(/\D/g, "").substring(0, 6);
     e.target.value = value;
   };
 
@@ -124,7 +124,7 @@ export const ResetPassword = () => {
               <p className="text-white/80 mb-4">Resetting password for <strong>{username}</strong>.</p>
             )}
             <p className="text-white/80 mb-8">
-              Enter the 4-digit code sent to you and choose a new password.
+              Enter the 6-digit code sent to you and choose a new password.
             </p>
 
             <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
@@ -135,7 +135,7 @@ export const ResetPassword = () => {
                   id="otp"
                   {...register("otp")}
                   onInput={formatOtpInput}
-                  placeholder="Enter 4-digit code"
+                  placeholder="Enter 6-digit code"
                   className="w-full bg-transparent border-b border-white/50 focus:border-white py-2 text-white placeholder-white/50 outline-none text-center text-2xl tracking-widest"
                   inputMode="numeric"
                   autoComplete="one-time-code"

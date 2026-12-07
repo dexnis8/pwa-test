@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useCallback, useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { motion, AnimatePresence } from "framer-motion";
@@ -36,8 +36,28 @@ const DuelQueue = () => {
   const [status, setStatus] = useState(null);
   const [asyncOffer, setAsyncOffer] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  const [joining, setJoining] = useState(false);
 
   const tickRef = useRef(null);
+  const openedRef = useRef(false);
+  // Whether they still want one, for the poll to read: a place in the queue that
+  // was lost is only taken again if they have not cancelled.
+  const wantsMatchRef = useRef(false);
+
+  /**
+   * Into the match, once. The server's reply, its live event and the poll can
+   * all bring the news; replacing this page means Back leads to the Arena and
+   * not to a search that is over.
+   */
+  const openMatch = useCallback(
+    (challengeId) => {
+      if (openedRef.current) return;
+      openedRef.current = true;
+      wantsMatchRef.current = false;
+      navigate(`/duel/${challengeId}`, { replace: true });
+    },
+    [navigate],
+  );
 
   useEffect(() => {
     if (!connected) return undefined;
@@ -46,22 +66,23 @@ const DuelQueue = () => {
       subscribe(SERVER_EVENTS.QUEUE_STATUS, (payload) => {
         setStatus(payload);
         if (payload?.inQueue === false && payload?.error) {
+          wantsMatchRef.current = false;
           setSearching(false);
           showToast.warning(payload.error);
         }
       }),
       subscribe(SERVER_EVENTS.QUEUE_ASYNC_OFFER, () => setAsyncOffer(true)),
       subscribe(SERVER_EVENTS.DUEL_MATCHED, (payload) => {
-        setSearching(false);
-        if (payload?.challengeId) navigate(`/duel/${payload.challengeId}`);
+        if (payload?.challengeId) openMatch(payload.challengeId);
       }),
     ];
 
     return () => unsubs.forEach((off) => off());
-  }, [connected, subscribe, navigate]);
+  }, [connected, subscribe, openMatch]);
 
   // Local elapsed counter plus a slow poll, so the screen stays honest even
-  // when the socket is not delivering status.
+  // when the socket is not delivering status. The poll is also what tells the
+  // server this learner is still here to be matched.
   useEffect(() => {
     if (!searching) {
       clearInterval(tickRef.current);
@@ -78,9 +99,12 @@ const DuelQueue = () => {
           const next = await queueApi.status();
           setStatus(next);
           if (next?.asyncOfferAvailable) setAsyncOffer(true);
-          if (next?.inQueue === false) {
-            // Paired between ticks — the resume path will pick it up.
-            setSearching(false);
+          if (next?.matchId) openMatch(next.matchId);
+          else if (next?.inQueue === false && wantsMatchRef.current) {
+            // The phone slept and lost its place. It is awake now.
+            await queueApi.join({ subject, examType, preset });
+            // Cancelled while that was on its way.
+            if (!wantsMatchRef.current) await queueApi.leave();
           }
         } catch {
           // Ignore; the next tick retries.
@@ -89,15 +113,20 @@ const DuelQueue = () => {
     }, 1000);
 
     return () => clearInterval(tickRef.current);
-  }, [searching]);
+  }, [searching, openMatch, subject, examType, preset]);
 
   // Leaving the screen must leave the queue, or a learner gets pulled into a
   // duel they walked away from.
   useEffect(() => () => {
+    wantsMatchRef.current = false;
     queueApi.leave().catch(() => {});
   }, []);
 
   const startSearch = async () => {
+    if (joining || searching) return;
+    setJoining(true);
+    wantsMatchRef.current = true;
+
     try {
       setAsyncOffer(false);
       const result = await queueApi.join({ subject, examType, preset });
@@ -113,8 +142,14 @@ const DuelQueue = () => {
         instantMatch: Boolean(result?.match?.[2]),
       });
 
+      // Left the screen while this was on its way.
+      if (!wantsMatchRef.current) {
+        await queueApi.leave();
+        return;
+      }
+
       if (result?.match?.[2]) {
-        navigate(`/duel/${result.match[2]}`);
+        openMatch(result.match[2]);
         return;
       }
 
@@ -126,11 +161,15 @@ const DuelQueue = () => {
         );
       }
     } catch (error) {
+      wantsMatchRef.current = false;
       showToast.apiError(error, "Could not join the queue.");
+    } finally {
+      setJoining(false);
     }
   };
 
   const stopSearch = async () => {
+    wantsMatchRef.current = false;
     setSearching(false);
     setAsyncOffer(false);
     await queueApi.leave().catch(() => {});
@@ -158,7 +197,7 @@ const DuelQueue = () => {
         preset,
         waitedSeconds: elapsed,
       });
-      navigate(`/duel/${result.challengeId}`);
+      navigate(`/duel/${result.challengeId}`, { replace: true });
     } catch {
       // Reason already surfaced.
     }
@@ -354,9 +393,10 @@ const DuelQueue = () => {
             <button
               type="button"
               onClick={startSearch}
-              className="w-full rounded-full bg-[#16956C] py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#138055]"
+              disabled={joining}
+              className="w-full rounded-full bg-[#16956C] py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#138055] disabled:opacity-60"
             >
-              ⚡ Find opponent
+              {joining ? "Searching…" : "⚡ Find opponent"}
             </button>
           </motion.div>
         )}

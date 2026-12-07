@@ -1,15 +1,17 @@
 /* eslint-disable react-refresh/only-export-components */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { subjects as SUBJECT_CATALOG } from "../../constants/topics";
+import { serverNow } from "../../lib/serverClock";
 
 /**
  * The small shared pieces of duel UI: rank badges, avatars, countdowns.
  *
- * Every countdown in this file derives from an absolute server timestamp
- * rather than counting ticks locally. A learner whose phone clock is wrong, or
- * whose tab was backgrounded for a minute, still sees the true remaining time —
- * and a tab that slept cannot "gain" seconds by not having ticked.
+ * Every countdown in this file runs from an absolute server timestamp, read
+ * against the server's clock (lib/serverClock.js) rather than by counting ticks
+ * locally. A learner whose phone clock is wrong, or whose tab was backgrounded
+ * for a minute, still sees the true remaining time — and a tab that slept
+ * cannot "gain" seconds by not having ticked.
  */
 
 export const TIER_COLORS = {
@@ -73,9 +75,18 @@ export const Avatar = ({ user, size = 40, ring }) => {
 /** Ticks once a second and returns whole seconds remaining until `target`. */
 export const useCountdown = (target, { onExpire } = {}) => {
   const compute = () =>
-    target ? Math.max(0, Math.ceil((new Date(target).getTime() - Date.now()) / 1000)) : 0;
+    target ? Math.max(0, Math.ceil((new Date(target).getTime() - serverNow()) / 1000)) : 0;
 
-  const [remaining, setRemaining] = useState(compute);
+  // Only there to re-render when the number changes: what is shown is worked out
+  // on each render, so a new target never flashes the old one's last second.
+  const [, setRemaining] = useState(compute);
+
+  // The latest callback, without it being a dependency: callers pass inline
+  // arrows, and re-running the effect on every render would restart the clock.
+  const onExpireRef = useRef(onExpire);
+  useEffect(() => {
+    onExpireRef.current = onExpire;
+  });
 
   useEffect(() => {
     if (!target) {
@@ -89,17 +100,15 @@ export const useCountdown = (target, { onExpire } = {}) => {
       setRemaining(next);
       if (next <= 0) {
         clearInterval(id);
-        onExpire?.();
+        onExpireRef.current?.();
       }
     }, 250);
 
     return () => clearInterval(id);
-    // onExpire is intentionally not a dependency: callers pass inline arrows,
-    // and re-running this effect on every render would restart the countdown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
-  return remaining;
+  return compute();
 };
 
 export const formatDuration = (seconds) => {

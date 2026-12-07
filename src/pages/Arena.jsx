@@ -192,6 +192,9 @@ const ArenaHeader = ({ profile }) => {
           <p className="mb-2 text-[11px] font-bold tracking-wide text-gray-400 uppercase">
             Today&apos;s missions
           </p>
+          <p className="-mt-1 mb-2 text-xs text-gray-500">
+            Quick Match and open challenges count.
+          </p>
           <SlideCarousel
             label="Today's missions"
             items={missions.missions}
@@ -532,7 +535,7 @@ const ResumeBanner = ({ duel }) => {
       <LuTimer className="h-5 w-5 shrink-0 text-[#16956C]" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold text-[#0F6E50]">Duel in progress</p>
-        <p className="truncate text-xs text-[#16956C]">
+        <p className="text-xs text-[#16956C]">
           {duel.opponent?.username ? `vs ${duel.opponent.username} · ` : ""}
           {duel.answered}/{duel.totalQuestions} answered
           {duel.playByDeadline && remaining > 0
@@ -703,11 +706,16 @@ const MineTab = ({ active, invites }) => {
                   </button>
                   <button
                     type="button"
+                    disabled={acceptMutation.isPending}
                     onClick={async () => {
-                      await acceptMutation.mutateAsync(invite.challengeId);
-                      navigate(`/duel/${invite.challengeId}`);
+                      try {
+                        await acceptMutation.mutateAsync(invite.challengeId);
+                        navigate(`/duel/${invite.challengeId}`);
+                      } catch {
+                        // Gone, or they are busy; the toast already said so.
+                      }
                     }}
-                    className="flex-[1.4] rounded-full bg-[#16956C] py-2 text-xs font-bold text-white"
+                    className="flex-[1.4] rounded-full bg-[#16956C] py-2 text-xs font-bold text-white disabled:opacity-50"
                   >
                     Accept
                   </button>

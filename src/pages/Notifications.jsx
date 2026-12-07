@@ -80,7 +80,11 @@ const Notifications = () => {
       case "duel_result":
         navigate(`/duel/${challengeId}/result`);
         break;
+      // The invite itself, where it can be accepted or declined. Opening the
+      // duel would be playing a challenge they have not agreed to.
       case "challenge_invite":
+        navigate(`/challenges/${challengeId}`);
+        break;
       case "challenge_accepted":
       case "challenge_claimed":
       case "opponent_finished":

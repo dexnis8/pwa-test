@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useRef, useState, useCallback } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSocket } from "../../context/SocketProvider";
@@ -9,6 +9,8 @@ import {
   useDeclineChallenge,
 } from "../../hooks/api/useDuel";
 import { showToast } from "../../lib/toast";
+import { serverNow } from "../../lib/serverClock";
+import { isBusyPath } from "../../lib/duelScreens";
 import {
   Avatar,
   RankBadge,
@@ -21,51 +23,81 @@ import {
 /**
  * The live challenge prompt.
  *
- * Mounted once in DashboardLayout rather than on any single page, because the
- * requirement is that an invited learner is prompted *wherever they are* —
- * a modal that only appears on the Arena page would miss almost everybody.
+ * Mounted once in App, above every route, because the requirement is that an
+ * invited learner is prompted *wherever they are* — a modal that only appeared
+ * on the dashboard pages missed every rematch asked for on a result page. The
+ * exceptions are a match, a practice and an exam: there it waits until they are
+ * done.
  *
- * If the countdown runs out nothing is lost: the server converts the invite
- * into an inbox item with the rest of its hour, so this prompt is a courtesy,
- * never the only way to see a challenge.
+ * If the prompt runs out nothing is lost: the invite stays in the Arena for the
+ * rest of its hour, so this is a courtesy, never the only way to see it.
  */
 const ChallengeInviteListener = () => {
-  const { subscribe } = useSocket();
+  const { subscribe, connected } = useSocket();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const queryClient = useQueryClient();
   const [invite, setInvite] = useState(null);
+  // A live match of ours that has been accepted while we are busy elsewhere.
+  const [waitingMatch, setWaitingMatch] = useState(null);
 
   const acceptMutation = useAcceptChallenge();
   const declineMutation = useDeclineChallenge();
 
+  const pathRef = useRef(pathname);
+  pathRef.current = pathname;
+  const busy = isBusyPath(pathname);
+
   useEffect(() => {
+    if (!connected) return undefined;
+
+    const drop = (payload) => {
+      const gone = (current) =>
+        current?.challengeId === payload?.challengeId ? null : current;
+      setInvite(gone);
+      setWaitingMatch(gone);
+    };
+
     const unsubs = [
       subscribe(SERVER_EVENTS.CHALLENGE_INVITED, (payload) => {
         setInvite(payload);
-        queryClient.invalidateQueries({ queryKey: ["challenges", "invites"] });
+        queryClient.invalidateQueries({ queryKey: ["challenges"] });
       }),
 
       // The challenger cancelled or it timed out while the prompt was open —
       // close it rather than letting them accept something that is gone.
-      subscribe(SERVER_EVENTS.CHALLENGE_CANCELLED, (payload) => {
-        setInvite((current) =>
-          current?.challengeId === payload?.challengeId ? null : current,
-        );
-      }),
-      subscribe(SERVER_EVENTS.CHALLENGE_EXPIRED, (payload) => {
-        setInvite((current) =>
-          current?.challengeId === payload?.challengeId ? null : current,
-        );
+      subscribe(SERVER_EVENTS.CHALLENGE_CANCELLED, drop),
+      subscribe(SERVER_EVENTS.CHALLENGE_EXPIRED, drop),
+      subscribe(SERVER_EVENTS.DUEL_CANCELLED, drop),
+
+      // Somebody took on our live challenge, and is in the lobby now.
+      subscribe(SERVER_EVENTS.CHALLENGE_ACCEPTED, (payload) => {
+        if (payload?.format !== "live") return;
+        const path = `/duel/${payload.challengeId}`;
+        if (pathRef.current === path) return;
+        if (isBusyPath(pathRef.current)) setWaitingMatch(payload);
+        else navigate(path);
       }),
 
-      // Quick Match found someone: straight to the pre-match lobby.
+      // Quick Match found someone: straight to the pre-match lobby. The queue
+      // screen takes itself there.
       subscribe(SERVER_EVENTS.DUEL_MATCHED, (payload) => {
-        if (payload?.challengeId) navigate(`/duel/${payload.challengeId}`);
+        if (!payload?.challengeId) return;
+        if (pathRef.current === "/duel/queue") return;
+        if (isBusyPath(pathRef.current)) return;
+        navigate(`/duel/${payload.challengeId}`);
       }),
     ];
 
     return () => unsubs.forEach((off) => off());
-  }, [subscribe, navigate, queryClient]);
+  }, [connected, subscribe, navigate, queryClient]);
+
+  // Arriving at the match by any route answers the prompt about it.
+  useEffect(() => {
+    setWaitingMatch((current) =>
+      current && pathname.startsWith(`/duel/${current.challengeId}`) ? null : current,
+    );
+  }, [pathname]);
 
   const dismiss = useCallback(() => setInvite(null), []);
 
@@ -85,6 +117,8 @@ const ChallengeInviteListener = () => {
     try {
       await declineMutation.mutateAsync(invite.challengeId);
       showToast.success("Challenge declined.");
+    } catch {
+      // The mutation surfaced the reason.
     } finally {
       setInvite(null);
     }
@@ -92,8 +126,9 @@ const ChallengeInviteListener = () => {
 
   return (
     <AnimatePresence>
-      {invite && (
+      {invite && !busy && !waitingMatch && (
         <InvitePrompt
+          key={invite.challengeId}
           invite={invite}
           onAccept={handleAccept}
           onDecline={handleDecline}
@@ -101,15 +136,74 @@ const ChallengeInviteListener = () => {
           busy={acceptMutation.isPending || declineMutation.isPending}
         />
       )}
+      {waitingMatch && (
+        <JoinPrompt
+          key={`join-${waitingMatch.challengeId}`}
+          match={waitingMatch}
+          onJoin={() => navigate(`/duel/${waitingMatch.challengeId}`)}
+          onDismiss={() => setWaitingMatch(null)}
+        />
+      )}
     </AnimatePresence>
+  );
+};
+
+/** Across the top, so it can be ignored mid-question. */
+const JoinPrompt = ({ match, onJoin, onDismiss }) => {
+  const remaining = useCountdown(match.readyBy, { onExpire: onDismiss });
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -24 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -24 }}
+      className="fixed inset-x-0 top-0 z-[60] mx-auto w-full max-w-md p-3"
+    >
+      <div className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-2xl ring-1 ring-gray-100">
+        <Avatar user={match.opponent} size={40} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold text-gray-900">
+            {match.opponent?.username || "Your opponent"} accepted
+          </p>
+          <p className="text-xs text-gray-500">
+            {remaining > 0 ? `${remaining}s to join the match` : "Starting…"}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="px-2 py-2 text-xs font-semibold text-gray-500"
+        >
+          Not now
+        </button>
+        <button
+          type="button"
+          onClick={onJoin}
+          className="rounded-full bg-[#16956C] px-4 py-2 text-xs font-bold text-white"
+        >
+          Join
+        </button>
+      </div>
+    </motion.div>
   );
 };
 
 const InvitePrompt = ({ invite, onAccept, onDecline, onExpire, busy }) => {
   const { challenger, challengerProfile, terms, headToHead } = invite;
-  const remaining = useCountdown(invite.expiresAt, { onExpire });
-
   const promptSeconds = invite.promptSeconds || 60;
+
+  // The prompt lasts a minute from when it appears. The invite itself lasts
+  // longer, but nobody wants this in front of them for an hour.
+  const [closesAt] = useState(
+    () =>
+      new Date(
+        Math.min(
+          serverNow() + promptSeconds * 1000,
+          new Date(invite.expiresAt).getTime() || Infinity,
+        ),
+      ),
+  );
+  const remaining = useCountdown(closesAt, { onExpire });
   const fraction = Math.min(1, remaining / promptSeconds);
 
   return (
@@ -140,16 +234,19 @@ const InvitePrompt = ({ invite, onAccept, onDecline, onExpire, busy }) => {
                 {challenger?.username || "A learner"}
               </p>
               {challengerProfile?.tier && (
-                <RankBadge
-                  tier={challengerProfile.tier}
-                  rating={challengerProfile.rating}
-                />
+                // On white: a tier's own colour disappears into this card's.
+                <span className="inline-flex rounded-full bg-white">
+                  <RankBadge
+                    tier={challengerProfile.tier}
+                    rating={challengerProfile.rating}
+                  />
+                </span>
               )}
             </div>
           </div>
 
           {headToHead?.played > 0 && (
-            <div className="mt-3 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-medium">
+            <div className="mt-3 rounded-lg bg-white px-3 py-1.5 text-xs font-medium">
               <HeadToHead record={headToHead} />
             </div>
           )}
@@ -165,7 +262,7 @@ const InvitePrompt = ({ invite, onAccept, onDecline, onExpire, busy }) => {
           <p className="mt-1.5 text-[11px] opacity-80">
             {remaining > 0
               ? `${remaining}s to respond`
-              : "Moving to your notifications…"}
+              : "Moving to your Arena…"}
           </p>
         </div>
 

@@ -21,6 +21,8 @@ export const SERVER_EVENTS = {
   DUEL_OPPONENT_STATE: "duel:opponentState",
   DUEL_EMOTE: "duel:emote",
   DUEL_COMPLETED: "duel:completed",
+  // Called off before it began: someone never arrived, or left the lobby.
+  DUEL_CANCELLED: "duel:cancelled",
 
   QUEUE_STATUS: "queue:status",
   QUEUE_ASYNC_OFFER: "queue:asyncOffer",
@@ -39,6 +41,8 @@ export const CLIENT_EVENTS = {
   DUEL_ANSWER: "duel:answer",
   DUEL_EMOTE: "duel:emote",
   DUEL_LEAVE: "duel:leave",
+  // Left the duel screen without quitting; the app itself is still open.
+  DUEL_AWAY: "duel:away",
   DUEL_SUBSCRIBE: "duel:subscribe",
   LOBBY_SUBSCRIBE: "lobby:subscribe",
   LOBBY_UNSUBSCRIBE: "lobby:unsubscribe",

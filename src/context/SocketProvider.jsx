@@ -14,6 +14,7 @@ import tokenManager, { AUTH_CHANGED_EVENT } from "../lib/tokenManager";
 import { showToast } from "../lib/toast";
 import { track } from "../lib/analytics";
 import { endSession } from "../lib/sessionEnd";
+import { isBusyPath, isDuelPath } from "../lib/duelScreens";
 
 // Notifications that change what /subscription/me or /referrals/me return, so
 // those screens are fresh the moment the learner opens them.
@@ -25,6 +26,18 @@ const REFERRAL_TYPES = new Set([
   "subscription_activated",
 ]);
 
+/**
+ * Whether the screen is already saying it. A toast on top of the invite pop-up,
+ * the "join your match" bar or the result page only covers what it repeats.
+ */
+const DUEL_OUTCOME_TYPES = new Set(["duel_result", "mission_complete", "rank_up"]);
+const isAlreadyOnScreen = ({ type, data }) => {
+  const path = window.location.pathname;
+  if (type === "challenge_invite") return !isBusyPath(path);
+  if (type === "challenge_accepted") return data?.format === "live";
+  return DUEL_OUTCOME_TYPES.has(type) && isDuelPath(path);
+};
+
 // Duels already reported by this page, so a repeated event cannot count twice.
 const reportedDuels = new Set();
 
@@ -33,11 +46,8 @@ const reportedDuels = new Set();
  * the server's own duel_completed, fired from resolveDuel; challengeId pairs
  * the two.
  *
- * The server sends DUEL_COMPLETED twice when a match ends: once to each
- * player's own room carrying their `result`, and once to the duel's room with
- * only the id, for anyone watching the match screen. A learner on that screen
- * is in both rooms and receives both — so only the copy carrying a `result`
- * counts, which is also the only one that knows how it went.
+ * Only an event carrying this player's `result` counts: it is the one that
+ * knows how it went.
  */
 const trackDuelCompleted = (payload) => {
   const result = payload?.result;
@@ -121,7 +131,11 @@ export const SocketProvider = ({ children }) => {
     const socket = connectSocket();
     if (!socket) return undefined;
 
-    const onConnect = () => setConnected(true);
+    const onConnect = () => {
+      setConnected(true);
+      // Whatever was sent while we were away went unheard.
+      queryClient.invalidateQueries({ queryKey: ["challenges"] });
+    };
     const onDisconnect = () => setConnected(false);
 
     socket.on("connect", onConnect);
@@ -132,7 +146,7 @@ export const SocketProvider = ({ children }) => {
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
     };
-  }, [hasSession]);
+  }, [hasSession, queryClient]);
 
   // Global cache invalidation. Kept here rather than in each screen so an
   // event that arrives while the relevant page is closed still leaves the
@@ -151,7 +165,7 @@ export const SocketProvider = ({ children }) => {
         if (REFERRAL_TYPES.has(notification?.type)) {
           queryClient.invalidateQueries({ queryKey: ["referrals"] });
         }
-        if (notification?.title) {
+        if (notification?.title && !isAlreadyOnScreen(notification)) {
           // A refusal is not good news; don't paint it green.
           const negative =
             notification.type === "payment_rejected" ||
@@ -169,6 +183,18 @@ export const SocketProvider = ({ children }) => {
       }),
 
       onSocket(SERVER_EVENTS.CHALLENGE_CLAIMED, () => {
+        queryClient.invalidateQueries({ queryKey: ["challenges"] });
+      }),
+
+      onSocket(SERVER_EVENTS.CHALLENGE_ACCEPTED, () => {
+        queryClient.invalidateQueries({ queryKey: ["challenges"] });
+      }),
+
+      onSocket(SERVER_EVENTS.CHALLENGE_CANCELLED, () => {
+        queryClient.invalidateQueries({ queryKey: ["challenges"] });
+      }),
+
+      onSocket(SERVER_EVENTS.DUEL_CANCELLED, () => {
         queryClient.invalidateQueries({ queryKey: ["challenges"] });
       }),
 

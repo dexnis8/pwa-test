@@ -178,7 +178,13 @@ export const useChangePassword = () => {
       });
       return response.data;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      // Changing the password ends every session opened with the old one,
+      // including this one. The reply carries its replacement.
+      const { token, refreshToken, expiresIn } = data?.data ?? {};
+      if (token && refreshToken) {
+        tokenManager.setTokens(token, refreshToken, expiresIn);
+      }
       showToast.success("Password changed successfully!");
     },
     meta: { errorMessage: "Couldn't change your password." },
