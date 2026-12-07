@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-query";
 import axiosInstance from "../../lib/axios";
 import { showToast } from "../../lib/toast.jsx";
+import { shouldRetry } from "../../lib/apiError";
 
 /**
  * Every duel read and write, as React Query hooks.
@@ -170,20 +171,28 @@ export const useRematch = () => {
 
 // ── Playing ──────────────────────────────────────────────────────────────────
 
+// Mid-duel, a request a weak signal has swallowed must fail in time to be sent
+// again rather than hang for as long as the browser allows.
+const MID_DUEL = { timeout: 8000 };
+
 export const duelApi = {
   start: async (challengeId) => {
     const { data } = await axiosInstance.post(`/challenges/${challengeId}/start`);
     return unwrap(data);
   },
   state: async (challengeId) => {
-    const { data } = await axiosInstance.get(`/challenges/${challengeId}/state`);
+    const { data } = await axiosInstance.get(
+      `/challenges/${challengeId}/state`,
+      MID_DUEL,
+    );
     return unwrap(data);
   },
   answer: async (challengeId, { round, selectedOptionId }) => {
-    const { data } = await axiosInstance.post(`/challenges/${challengeId}/answer`, {
-      round,
-      selectedOptionId,
-    });
+    const { data } = await axiosInstance.post(
+      `/challenges/${challengeId}/answer`,
+      { round, selectedOptionId },
+      MID_DUEL,
+    );
     return unwrap(data);
   },
   finish: async (challengeId) => {
@@ -204,18 +213,18 @@ export const useDuelResult = (challengeId) =>
       return unwrap(data);
     },
     enabled: Boolean(challengeId),
-    retry: 2,
+    retry: shouldRetry,
     meta: { silentError: true },
   });
 
-export const useDuelReview = (challengeId) =>
+export const useDuelReview = (challengeId, { enabled = true } = {}) =>
   useQuery({
     queryKey: ["challenges", "review", challengeId],
     queryFn: async () => {
       const { data } = await axiosInstance.get(`/challenges/${challengeId}/review`);
       return unwrap(data);
     },
-    enabled: Boolean(challengeId),
+    enabled: Boolean(challengeId) && enabled,
     meta: { silentError: true },
   });
 

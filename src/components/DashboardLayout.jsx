@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
-import ChallengeInviteListener from "./duel/ChallengeInviteListener";
 import PracticeConfigModal from "./PracticeConfigModal";
 import { useUnreadCount } from "../hooks/api/useNotifications";
 
@@ -16,10 +15,6 @@ import { useUnreadCount } from "../hooks/api/useNotifications";
  * centre button has to open it from whichever tab the learner is on, and two
  * copies of it — one here, one on the dashboard — would fight over the same
  * scroll lock. Pages reach the opener through the outlet context.
- *
- * The invite listener is mounted here rather than on any page, because a
- * direct challenge has to be able to prompt a learner wherever they are —
- * a prompt that only worked on the Arena page would miss almost everyone.
  */
 const DashboardLayout = () => {
   const location = useLocation();
@@ -42,8 +37,6 @@ const DashboardLayout = () => {
       <div className="flex-1 pb-28">
         <Outlet context={{ openPracticeModal }} />
       </div>
-
-      <ChallengeInviteListener />
 
       {/* Bottom navigation — floating pill, restricted to max-w-md to match
           MobileLayout. The wrapper ignores pointer events so the gaps either

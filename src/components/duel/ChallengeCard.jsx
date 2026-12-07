@@ -83,7 +83,9 @@ const ChallengeCard = ({ challenge, onAccept, onCancel, mine = false, busy }) =>
               ? awaitingMyRun
                 ? "Play your run to set a score for someone to chase."
                 : "Waiting for someone to take this on."
-              : "They haven't played their run yet — you'll both play live."}
+              : terms?.format === "live"
+                ? "You'll play this one live, at the same time."
+                : "They haven't played yet. You'll each play your own run."}
           </div>
         )}
 

@@ -3,6 +3,7 @@ import { normalizeError } from "./apiError";
 import tokenManager, { isRefreshRejected } from "./tokenManager";
 import { endSession } from "./sessionEnd";
 import { announcePremiumRequired, PREMIUM_CODES } from "./premium";
+import { noteServerTime } from "./serverClock";
 
 // Vite sets PROD for `vite build` and DEV for `vite dev`, so the API target
 // follows the build mode automatically: running locally talks to the local
@@ -65,6 +66,8 @@ const axiosInstance = axios.create({
 // Request interceptor
 axiosInstance.interceptors.request.use(
   (config) => {
+    config.sentAt = performance.now();
+
     // Skip token check if explicitly marked to skip auth refresh
     if (config.skipAuthRefresh) {
       return config;
@@ -79,12 +82,23 @@ axiosInstance.interceptors.request.use(
   (error) => Promise.reject(decorate(error)),
 );
 
+// Keeps the app's idea of the server's clock right, for the duel timers.
+const readClock = (response) => {
+  const serverTime = Number(response?.headers?.["x-server-time"]);
+  if (serverTime > 0) {
+    noteServerTime(serverTime, performance.now() - response.config?.sentAt);
+  }
+};
+
 // Response interceptor
 axiosInstance.interceptors.response.use(
   (response) => {
+    readClock(response);
     return response;
   },
   async (error) => {
+    readClock(error.response);
+
     // Get the original request config
     const originalRequest = error.config;
     const status = error.response?.status;

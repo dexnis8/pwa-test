@@ -193,6 +193,12 @@ const ReviewRound = ({ round, index }) => {
             />
           )}
 
+          {round.instruction && (
+            <p className="mb-2 text-sm italic text-gray-600">
+              {round.instruction}
+            </p>
+          )}
+
           <div
             className="mb-3 text-sm font-medium leading-relaxed text-gray-900"
             dangerouslySetInnerHTML={{ __html: questionHtml(round.question) }}

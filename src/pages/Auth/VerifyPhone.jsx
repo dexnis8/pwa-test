@@ -5,8 +5,8 @@ import BeatLoader from "react-spinners/BeatLoader";
 import { useVerifyPhone, useResendOTP } from "../../hooks/api/useAuth";
 import { showToast } from "../../lib/toast.jsx";
 
-const OTP_LENGTH = 4;
-const OTP_EXPIRY_SECONDS = 10 * 60; // 5 minutes
+const OTP_LENGTH = 6;
+const OTP_EXPIRY_SECONDS = 10 * 60; // 10 minutes
 
 export const VerifyPhone = () => {
   const navigate = useNavigate();
@@ -214,7 +214,7 @@ export const VerifyPhone = () => {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.25 }}
-        className="flex justify-center gap-3 mb-4"
+        className="flex justify-center gap-2 sm:gap-3 mb-4"
         onPaste={handlePaste}
       >
         {otp.map((digit, index) => (
@@ -228,7 +228,7 @@ export const VerifyPhone = () => {
             value={digit}
             onChange={(e) => handleChange(index, e.target.value)}
             onKeyDown={(e) => handleKeyDown(index, e)}
-            className={`w-11 h-14 text-center text-2xl font-bold rounded-xl border-2 bg-white/10 text-white outline-none transition-all duration-200
+            className={`w-10 sm:w-11 h-14 text-center text-2xl font-bold rounded-xl border-2 bg-white/10 text-white outline-none transition-all duration-200
               ${digit ? "border-white shadow-[0_0_0_2px_rgba(255,255,255,0.3)]" : "border-white/40"}
               focus:border-white focus:bg-white/20`}
             id={`otp-input-${index}`}

@@ -16,6 +16,7 @@ import { Toaster } from "react-hot-toast";
 import { AuthInitializer } from "./components/AuthInitializer";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { SocketProvider } from "./context/SocketProvider";
+import ChallengeInviteListener from "./components/duel/ChallengeInviteListener";
 import { UpgradeProvider } from "./context/UpgradeProvider";
 import { captureReferralFromUrl } from "./lib/referral";
 
@@ -45,6 +46,10 @@ createRoot(document.getElementById("root")).render(
                 <UpgradeProvider>
                   <ErrorBoundary>
                     <App />
+                    {/* Outside the routes: a challenge has to be able to reach
+                        a learner wherever they are, and changing page must not
+                        lose it. */}
+                    <ChallengeInviteListener />
                   </ErrorBoundary>
                 </UpgradeProvider>
                 <Toaster

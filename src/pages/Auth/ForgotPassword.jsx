@@ -48,7 +48,7 @@ export const ForgotPassword = () => {
         <>
           <p className="text-white/80 mb-8">
             Enter your username or registered phone number and we'll send you a
-            4-digit verification code to reset your password.
+            6-digit verification code to reset your password.
           </p>
           <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
             <div className="mb-6">
@@ -91,7 +91,7 @@ export const ForgotPassword = () => {
           </div>
           <h3 className="text-xl font-medium mb-4">Check your phone</h3>
           <p className="mb-6">
-            If an account matches <strong>{submittedUsername}</strong>, a 4-digit
+            If an account matches <strong>{submittedUsername}</strong>, a 6-digit
             verification code has been sent. Enter it on the next screen to reset
             your password.
           </p>

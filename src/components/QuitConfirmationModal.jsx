@@ -1,7 +1,26 @@
 import React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
-const QuitConfirmationModal = ({ isOpen, onClose, onConfirm }) => {
+const PRACTICE_BODY = (
+  <>
+    <p className="mb-1">You will lose all points.</p>
+    <p className="text-sm">
+      Also, practicing questions increases your chance of participating in LIVE
+      GAMES.
+    </p>
+  </>
+);
+
+/** Worded for practice unless told otherwise. */
+const QuitConfirmationModal = ({
+  isOpen,
+  onClose,
+  onConfirm,
+  title = "Are you sure you want to quit?",
+  body = PRACTICE_BODY,
+  confirmLabel = "End Practice",
+  cancelLabel = "Cancel",
+}) => {
   return (
     <AnimatePresence>
       {isOpen && (
@@ -19,19 +38,11 @@ const QuitConfirmationModal = ({ isOpen, onClose, onConfirm }) => {
           >
             {/* Modal Header */}
             <div className="bg-[#16956C] p-4 text-white text-center">
-              <h2 className="font-bold text-xl">
-                Are you sure you want to quit?
-              </h2>
+              <h2 className="font-bold text-xl">{title}</h2>
             </div>
 
             {/* Modal Body */}
-            <div className="p-4 text-center text-gray-600">
-              <p className="mb-1">You will lose all points.</p>
-              <p className="text-sm">
-                Also, practicing questions increases your chance of
-                participating in LIVE GAMES.
-              </p>
-            </div>
+            <div className="p-4 text-center text-gray-600">{body}</div>
 
             {/* Modal Footer */}
             <div className="p-4 flex space-x-3">
@@ -39,13 +50,13 @@ const QuitConfirmationModal = ({ isOpen, onClose, onConfirm }) => {
                 onClick={onConfirm}
                 className="flex-1 py-2 px-4 rounded border border-[#16956C] text-[#16956C] font-medium hover:bg-gray-50 transition-colors"
               >
-                End Practice
+                {confirmLabel}
               </button>
               <button
                 onClick={onClose}
                 className="flex-1 py-2 px-4 rounded bg-[#16956C] text-white font-medium hover:bg-[#138055] transition-colors"
               >
-                Cancel
+                {cancelLabel}
               </button>
             </div>
           </motion.div>
