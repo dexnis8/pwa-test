@@ -58,6 +58,7 @@ const ChallengeDetail = () => {
   const underWay =
     data.isParticipant && ["matched", "in_progress"].includes(data.status);
   const finished = data.isParticipant && data.status === "completed";
+  const over = ["completed", "expired", "declined", "cancelled"].includes(data.status);
 
   const handleAccept = async () => {
     try {
@@ -105,11 +106,11 @@ const ChallengeDetail = () => {
                 </div>
               )}
             </div>
-            <ExpiryPill expiresAt={data.expiresAt} />
+            {!over && <ExpiryPill expiresAt={data.expiresAt} />}
           </div>
         </div>
 
-        {data.scoreToBeat && (
+        {!over && data.scoreToBeat && (
           <div className="rounded-2xl bg-[#16956C] p-5 text-center text-white">
             <p className="text-xs uppercase tracking-widest opacity-80">
               Score to beat

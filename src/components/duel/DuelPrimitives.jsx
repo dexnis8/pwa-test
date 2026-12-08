@@ -72,6 +72,35 @@ export const Avatar = ({ user, size = 40, ring }) => {
   );
 };
 
+/**
+ * A question's picture, in a box whose height never changes. The space is there
+ * before the picture is, so one that loads late can't push the answers down
+ * under a learner's finger in the middle of a timed round.
+ */
+export const QuestionImage = ({ src }) => {
+  const [status, setStatus] = useState("loading");
+
+  return (
+    <div
+      className={`mt-3 flex h-48 items-center justify-center rounded-lg ${
+        status === "loading" ? "animate-pulse bg-gray-100" : ""
+      }`}
+    >
+      {status === "failed" ? (
+        <p className="text-xs text-gray-500">This picture didn&apos;t load.</p>
+      ) : (
+        <img
+          src={src}
+          alt=""
+          onLoad={() => setStatus("loaded")}
+          onError={() => setStatus("failed")}
+          className="max-h-full max-w-full rounded-lg object-contain"
+        />
+      )}
+    </div>
+  );
+};
+
 /** Ticks once a second and returns whole seconds remaining until `target`. */
 export const useCountdown = (target, { onExpire } = {}) => {
   const compute = () =>
