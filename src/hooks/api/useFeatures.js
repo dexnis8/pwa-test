@@ -9,9 +9,12 @@ import { updatePersonalInfo } from "../../redux/slices/profileSlice.js";
 import { useNavigate } from "react-router-dom";
 
 /**
- * Hook for fetching user profile data
+ * Hook for fetching user profile data.
+ *
+ * `quiet` is for screens that only want the learner's own photo: failing to
+ * load it is no reason to interrupt a duel.
  */
-export const useProfile = () => {
+export const useProfile = ({ quiet = false } = {}) => {
   const dispatch = useDispatch();
   const profileQuery = useQuery({
     queryKey: ["profile"],
@@ -21,7 +24,9 @@ export const useProfile = () => {
     },
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
     refetchOnWindowFocus: false,
-    meta: { errorMessage: "Couldn't load your profile. Pull to refresh." },
+    meta: quiet
+      ? { background: true }
+      : { errorMessage: "Couldn't load your profile. Pull to refresh." },
   });
 
   useEffect(() => {

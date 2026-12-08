@@ -274,6 +274,9 @@ const InvitePrompt = ({ invite, onAccept, onDecline, onExpire, busy }) => {
             {terms?.topic && terms.topic.toLowerCase() !== "random" && (
               <Chip>{terms.topic}</Chip>
             )}
+            {terms?.format && (
+              <Chip>{terms.format === "live" ? "Live, together" : "Play any time"}</Chip>
+            )}
             <Chip>{terms?.questionCount} questions</Chip>
             <Chip>{terms?.perQuestionSeconds}s each</Chip>
             <Chip>{terms?.examType}</Chip>

@@ -3,7 +3,19 @@ import { useNavigate, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useDuelReview } from "../hooks/api/useDuel";
 import { questionHtml, explanationHtml } from "../lib/questionText";
-import { Spinner, EmptyState, titleCase } from "../components/duel/DuelPrimitives";
+import {
+  Spinner,
+  EmptyState,
+  QuestionImage,
+  titleCase,
+} from "../components/duel/DuelPrimitives";
+
+/**
+ * A question as a one-line heading: maths drawn properly, but no line breaks or
+ * other layout. Superscripts and subscripts stay, or x² would read as x2.
+ */
+const headingHtml = (question) =>
+  questionHtml(String(question ?? "").replace(/<\/?(?!su[bp]\b)[a-z][^>]*>/gi, " "));
 
 /**
  * The match replay — the killcam.
@@ -153,9 +165,10 @@ const ReviewRound = ({ round, index }) => {
         </span>
 
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-gray-800">
-            {String(round.question).replace(/<[^>]*>/g, "").slice(0, 60)}…
-          </p>
+          <div
+            className="max-h-9 truncate text-sm font-medium text-gray-800"
+            dangerouslySetInnerHTML={{ __html: headingHtml(round.question) }}
+          />
           <div className="mt-0.5 flex gap-2 text-[10px]">
             <span className={round.you?.isCorrect ? "text-[#16956C]" : "text-red-500"}>
               You {round.you?.isCorrect ? "✓" : round.you?.selectedOptionId == null ? "— skipped" : "✗"}
@@ -203,6 +216,14 @@ const ReviewRound = ({ round, index }) => {
             className="mb-3 text-sm font-medium leading-relaxed text-gray-900"
             dangerouslySetInnerHTML={{ __html: questionHtml(round.question) }}
           />
+
+          {round.images?.length > 0 && (
+            <div className="mb-3">
+              {round.images.map((src) => (
+                <QuestionImage key={src} src={src} />
+              ))}
+            </div>
+          )}
 
           <div className="mb-3 space-y-1.5">
             {round.options.map((option, i) => (

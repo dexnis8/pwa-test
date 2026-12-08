@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useSocket } from "../context/SocketProvider";
 import { SERVER_EVENTS, CLIENT_EVENTS } from "../lib/socketEvents";
 import { duelApi, useDuelOptions } from "../hooks/api/useDuel";
+import { useProfile } from "../hooks/api/useFeatures";
 import { questionHtml, explanationHtml } from "../lib/questionText";
 import { showToast } from "../lib/toast";
 import { normalizeError } from "../lib/apiError";
@@ -16,6 +17,7 @@ import {
   CountdownRing,
   Spinner,
   ErrorState,
+  QuestionImage,
   formatDuration,
   useCountdown,
   titleCase,
@@ -52,6 +54,7 @@ const DuelRunner = () => {
   const { subscribe, emit, connected } = useSocket();
   const { data: options } = useDuelOptions();
   const me = useSelector(selectPersonalInfo);
+  useProfile({ quiet: true }); // puts this learner's own photo in `me`
 
   const [state, setState] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -696,12 +699,7 @@ const DuelRunner = () => {
                   }}
                 />
                 {question.images?.map((src) => (
-                  <img
-                    key={src}
-                    src={src}
-                    alt=""
-                    className="mt-3 max-h-56 rounded-lg object-contain"
-                  />
+                  <QuestionImage key={src} src={src} />
                 ))}
               </div>
 

@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { motion } from "framer-motion";
 import { useDuelResult, useDuelReview, useRematch } from "../hooks/api/useDuel";
+import { useProfile } from "../hooks/api/useFeatures";
 import { showToast } from "../lib/toast";
 import { normalizeError } from "../lib/apiError";
 import { selectPersonalInfo } from "../redux/slices/profileSlice";
@@ -29,6 +30,7 @@ const DuelResult = () => {
   const { id: challengeId } = useParams();
   const navigate = useNavigate();
   const me = useSelector(selectPersonalInfo);
+  useProfile({ quiet: true }); // puts this learner's own photo in `me`
   const { data, isLoading, error, refetch } = useDuelResult(challengeId);
   const { data: review } = useDuelReview(challengeId, { enabled: Boolean(data) });
   const rematchMutation = useRematch();
@@ -205,7 +207,9 @@ const DuelResult = () => {
 
           {progression?.creditedPoints > 0 && (
             <p className="mt-2 text-[11px] text-gray-500">
-              +{progression.creditedPoints} points added to your leaderboard total.
+              +{progression.creditedPoints}{" "}
+              {progression.creditedPoints === 1 ? "point" : "points"} added to
+              your leaderboard total.
             </p>
           )}
         </div>
