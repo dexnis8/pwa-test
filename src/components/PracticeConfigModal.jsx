@@ -10,6 +10,7 @@ import { TOPICS_BY_SUBJECT, subjects } from "../constants/topics";
 import { LuLock } from "react-icons/lu";
 import { useSubscription } from "../hooks/api/useSubscription";
 import { useUpgrade } from "../context/UpgradeProvider";
+import { profileSubjectIds } from "../lib/profileSubjects";
 
 /** Corner tag on a mode a Free learner can't use yet. */
 const PremiumTag = () => (
@@ -598,6 +599,7 @@ const PracticeConfigModal = ({ isOpen, onClose }) => {
         isOpen={showExamSubjectModal}
         onClose={() => setShowExamSubjectModal(false)}
         onConfirm={handleExamSubjectsConfirm}
+        profileSubjects={profileSubjectIds(userInterests)}
       />
     </AnimatePresence>
   );

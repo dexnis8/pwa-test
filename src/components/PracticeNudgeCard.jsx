@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 
 /**
  * The card that used to announce the Saturday live quiz.
@@ -33,12 +33,28 @@ const PracticeNudgeCard = ({ onPractice }) => {
     Math.floor(Math.random() * NUDGES.length),
   );
 
+  // Rotate only while the page is on screen. A hidden tab (or a backgrounded
+  // PWA) throttles animation frames but not timers, so rotations used to pile
+  // up there and replay half-finished when the learner came back.
   useEffect(() => {
-    const id = setInterval(
-      () => setIndex((i) => (i + 1) % NUDGES.length),
-      ROTATE_MS,
-    );
-    return () => clearInterval(id);
+    let id = null;
+    const start = () => {
+      if (id === null) {
+        id = setInterval(() => setIndex((i) => (i + 1) % NUDGES.length), ROTATE_MS);
+      }
+    };
+    const stop = () => {
+      clearInterval(id);
+      id = null;
+    };
+    const onVisibility = () => (document.hidden ? stop() : start());
+
+    if (!document.hidden) start();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
 
   return (
@@ -81,30 +97,41 @@ const PracticeNudgeCard = ({ onPractice }) => {
             Today&apos;s nudge
           </span>
 
-          {/* Every nudge is rendered, all of them stacked into the same grid
-              cell, so the block is always as tall as the LONGEST one and the
-              card never resizes as the text rotates. A fixed pixel height
-              cannot do this: the longest line wraps to two lines on a wide
-              phone and three on a narrow one, so the right height depends on
-              the viewport. Only the active line is opaque. */}
+          {/* Sizing: every nudge is stacked into the same grid cell, so the
+              block is always as tall as the LONGEST one and the card never
+              resizes as the text rotates (a fixed height can't do this — the
+              longest line wraps to two lines on a wide phone and three on a
+              narrow one). These copies are `invisible`: laid out, never
+              painted, whatever the animation is doing.
+
+              Display: only the active nudge is painted, in the same cell.
+              `mode="wait"` fades the old one out before the new one comes in.
+              The copies used to be hidden by opacity alone, so each rotation
+              cross-faded two lines on top of each other — and when the
+              animation loop was throttled they could stay half-visible
+              together, reading as text with no line height. */}
           <div className="mt-3 grid">
-            {NUDGES.map((nudge, i) => (
-              <motion.p
+            {NUDGES.map((nudge) => (
+              <p
                 key={nudge}
-                aria-hidden={i !== index}
-                animate={{
-                  opacity: i === index ? 1 : 0,
-                  y: i === index ? 0 : 6,
-                }}
-                initial={false}
-                transition={{ duration: 0.35, ease: "easeInOut" }}
-                className={`col-start-1 row-start-1 text-base leading-snug font-bold ${
-                  i === index ? "" : "pointer-events-none"
-                }`}
+                aria-hidden="true"
+                className="invisible col-start-1 row-start-1 text-base leading-snug font-bold"
               >
                 {nudge}
-              </motion.p>
+              </p>
             ))}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.p
+                key={index}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.25, ease: "easeInOut" }}
+                className="col-start-1 row-start-1 text-base leading-snug font-bold"
+              >
+                {NUDGES[index]}
+              </motion.p>
+            </AnimatePresence>
           </div>
         </div>
 

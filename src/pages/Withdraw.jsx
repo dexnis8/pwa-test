@@ -14,6 +14,8 @@ import { errorMessage } from "../lib/apiError";
 import { formatNaira } from "../lib/money";
 import { track } from "../lib/analytics";
 
+const MIN_WITHDRAWAL_FALLBACK_KOBO = 50000;
+
 const inputCls =
   "w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-[#16956C] focus:ring-1 focus:ring-[#16956C]";
 
@@ -45,6 +47,9 @@ const Withdraw = () => {
 
   const available = summary.data?.balance?.availableKobo ?? 0;
   const pending = summary.data?.pendingWithdrawal;
+  // The server's floor (₦500); the fallback only covers an older API.
+  const minimum = summary.data?.minWithdrawalKobo ?? MIN_WITHDRAWAL_FALLBACK_KOBO;
+  const belowMinimum = available > 0 && available < minimum;
   const amountKobo = Math.round(Number(amount || 0)) * 100;
 
   // Look up the account name once there are 10 digits and a bank.
@@ -81,6 +86,10 @@ const Withdraw = () => {
   const validateAmount = () => {
     if (!/^\d+$/.test(String(amount).trim()) || amountKobo < 100) {
       setAmountError("Enter an amount in whole naira.");
+      return false;
+    }
+    if (amountKobo < minimum) {
+      setAmountError(`The minimum withdrawal is ${formatNaira(minimum)}.`);
       return false;
     }
     if (amountKobo > available) {
@@ -170,7 +179,14 @@ const Withdraw = () => {
           </div>
         )}
 
-        {summary.data && !pending && available > 0 && step === "details" && (
+        {summary.data && !pending && belowMinimum && (
+          <div className="rounded-xl bg-white p-4 text-sm text-gray-600 shadow-sm">
+            You can withdraw once you have {formatNaira(minimum)} available. You have{" "}
+            {formatNaira(available)} so far.
+          </div>
+        )}
+
+        {summary.data && !pending && available >= minimum && step === "details" && (
           <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm">
             <div>
               <label htmlFor="amount" className="mb-1 block text-sm text-gray-700">
@@ -182,7 +198,7 @@ const Withdraw = () => {
                 value={amount}
                 onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ""))}
                 onBlur={() => amount && validateAmount()}
-                placeholder={`Up to ${(available / 100).toLocaleString("en-NG")}`}
+                placeholder={`${(minimum / 100).toLocaleString("en-NG")} – ${(available / 100).toLocaleString("en-NG")}`}
                 className={inputCls}
               />
               <div className="mt-1 flex items-center justify-between">

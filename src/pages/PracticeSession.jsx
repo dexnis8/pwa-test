@@ -57,10 +57,15 @@ const PracticeSession = () => {
 
   const [questions, setQuestions] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [selectedAnswer, setSelectedAnswer] = useState(null);
   const [score, setScore] = useState(0);
-  const [showFeedback, setShowFeedback] = useState(false);
-  const [isCorrect, setIsCorrect] = useState(false);
+  // Every answered question's pick and its mark, by question id. Kept rather
+  // than cleared on each move so untimed practice can step back through them
+  // read-only; an entry here is final and the options stay locked.
+  const [results, setResults] = useState({});
+  // The pick on screen while the server marks it.
+  const [pendingAnswer, setPendingAnswer] = useState(null);
+  // The furthest question reached, so an earlier one reads as a review.
+  const [furthestIndex, setFurthestIndex] = useState(0);
   const [quizCompleted, setQuizCompleted] = useState(false);
   const [timeLeft, setTimeLeft] = useState(timeLimit * 60);
   const [timerActive, setTimerActive] = useState(mode === "time-based");
@@ -72,11 +77,10 @@ const PracticeSession = () => {
   const [showReportModal, setShowReportModal] = useState(false);
   const [expandedExplanations, setExpandedExplanations] = useState(new Set());
 
-  // Server-side grading state. `answerFeedback` holds the marked result for the
-  // question on screen — the correct option and its explanation now arrive from
-  // the server instead of being shipped with the question.
+  // Server-side grading state. The correct option and its explanation arrive
+  // from the server once a question is answered (into `results`), instead of
+  // being shipped with the question.
   const [sessionId, setSessionId] = useState(null);
-  const [answerFeedback, setAnswerFeedback] = useState(null);
   const [isGrading, setIsGrading] = useState(false);
   const [answerLog, setAnswerLog] = useState([]);
   const startedAtRef = useRef(Date.now());
@@ -200,13 +204,13 @@ const PracticeSession = () => {
   }, [timerActive, timeLeft]);
 
   const handleAnswerSelect = async (option) => {
-    if (showFeedback || isGrading) return;
-
     const currentQuestion = questions[currentIndex];
-    if (!currentQuestion) return;
+    // An answered question is locked: reviewing it never re-answers it.
+    if (!currentQuestion || isGrading || results[currentQuestion._id]) return;
+    const questionId = currentQuestion._id;
 
     // Show the selection straight away; the mark comes back from the server.
-    setSelectedAnswer(option);
+    setPendingAnswer({ questionId, option });
     setIsGrading(true);
 
     // Record the answer regardless of how grading goes, so the final submit is
@@ -220,16 +224,16 @@ const PracticeSession = () => {
       return next;
     });
 
+    let feedback = null;
     try {
       const result = await gradeAnswer({
         sessionId,
-        questionId: currentQuestion._id,
+        questionId,
         selectedOptionId: option.id,
       });
 
       if (result) {
-        setAnswerFeedback(result);
-        setIsCorrect(result.isCorrect);
+        feedback = result;
         if (result.isCorrect) {
           setScore((prevScore) => prevScore + 1);
         }
@@ -242,8 +246,33 @@ const PracticeSession = () => {
       console.error("Failed to grade answer:", error);
       showToast.info("Couldn't mark that one right now — your answer is saved.");
     } finally {
+      // Stored whether or not marking worked: either way the answer stands.
+      setResults((prev) => ({
+        ...prev,
+        [questionId]: { selectedOption: option, feedback },
+      }));
+      setPendingAnswer(null);
       setIsGrading(false);
-      setShowFeedback(true);
+    }
+  };
+
+  const goToPrevious = () => {
+    if (currentIndex === 0 || isGrading) return;
+    setCurrentIndex((index) => index - 1);
+    setExpandedExplanations(new Set());
+  };
+
+  const goToNext = () => {
+    if (currentIndex < questions.length - 1) {
+      const next = currentIndex + 1;
+      setCurrentIndex(next);
+      setFurthestIndex((furthest) => Math.max(furthest, next));
+      // Collapse any explanation the learner expanded.
+      setExpandedExplanations(new Set());
+    } else {
+      setQuizCompleted(true);
+      setTimerActive(false);
+      navigateToResult();
     }
   };
 
@@ -548,6 +577,17 @@ const PracticeSession = () => {
   }
 
   const currentQuestion = questions[currentIndex];
+  const currentResult = results[currentQuestion._id];
+  const showFeedback = Boolean(currentResult);
+  const answerFeedback = currentResult?.feedback ?? null;
+  const selectedAnswer =
+    currentResult?.selectedOption ??
+    (pendingAnswer?.questionId === currentQuestion._id
+      ? pendingAnswer.option
+      : null);
+  // Untimed practice only: a timed session stays forward-only.
+  const canGoBack = mode === "practice";
+  const reviewing = showFeedback && currentIndex < furthestIndex;
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
@@ -715,6 +755,12 @@ const PracticeSession = () => {
           </div>
         </div>
 
+        {reviewing && (
+          <p className="mb-3 text-center text-xs text-gray-500">
+            You've answered this one. Answers can't be changed.
+          </p>
+        )}
+
         {/* Options */}
         <div className="space-y-3">
           {/* Keyed and lettered by position, never by option.id. Cloze
@@ -727,14 +773,14 @@ const PracticeSession = () => {
               onClick={() => handleAnswerSelect(option)}
               className={`w-full text-left p-4 rounded-lg border-2 flex items-center transition-colors ${
                 selectedAnswer?.id === option.id
-                  ? showFeedback
-                    ? answerFeedback?.correctOptionId === option.id
+                  ? answerFeedback
+                    ? answerFeedback.correctOptionId === option.id
                       ? "bg-green-100 border-green-500 text-green-800"
                       : "bg-red-100 border-red-500 text-red-800"
                     : "bg-[#E7F7F2] border-[#16956C] text-[#16956C]"
-                  : "bg-white border-gray-200 hover:border-[#16956C] hover:bg-gray-50"
+                  : "bg-white border-gray-200 enabled:hover:border-[#16956C] enabled:hover:bg-gray-50"
               }`}
-              disabled={showFeedback}
+              disabled={showFeedback || isGrading}
             >
               <span className="flex-shrink-0 w-8 h-8 rounded-full bg-gray-200 text-gray-700 flex items-center justify-center mr-3 font-medium">
                 {String.fromCharCode(65 + index)}
@@ -748,7 +794,7 @@ const PracticeSession = () => {
                   ),
                 }}
               />
-              {showFeedback && selectedAnswer?.id === option.id && (
+              {answerFeedback && selectedAnswer?.id === option.id && (
                 <span className="ml-auto">
                   {answerFeedback?.correctOptionId === option.id ? (
                     <svg
@@ -860,26 +906,21 @@ const PracticeSession = () => {
         </AnimatePresence>
       </div>
 
-      {/* Next button */}
-      <div className="mt-auto p-5">
+      {/* Previous (untimed practice only) and Next */}
+      <div className="mt-auto flex gap-3 p-5">
+        {canGoBack && (
+          <button
+            onClick={goToPrevious}
+            disabled={currentIndex === 0 || isGrading}
+            className="flex-1 py-3 px-4 rounded-full font-medium border-2 border-[#16956C] bg-white text-[#16956C] transition-colors hover:bg-[#E7F7F2] disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-400 disabled:hover:bg-white"
+          >
+            Previous
+          </button>
+        )}
         <button
-          onClick={() => {
-            if (currentIndex < questions.length - 1) {
-              setCurrentIndex((prevIndex) => prevIndex + 1);
-              setSelectedAnswer(null);
-              setShowFeedback(false);
-              // Clear the previous question's mark so nothing carries over.
-              setAnswerFeedback(null);
-              // Reset explanation expansion for the new question
-              setExpandedExplanations(new Set());
-            } else {
-              setQuizCompleted(true);
-              setTimerActive(false);
-              navigateToResult();
-            }
-          }}
+          onClick={goToNext}
           disabled={!showFeedback}
-          className={`w-full py-3 px-4 rounded-full font-medium transition-colors ${
+          className={`flex-1 py-3 px-4 rounded-full font-medium transition-colors ${
             !showFeedback
               ? "bg-gray-200 text-gray-500 cursor-not-allowed"
               : "bg-[#16956C] text-white hover:bg-[#138055]"

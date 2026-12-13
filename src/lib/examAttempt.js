@@ -35,7 +35,8 @@ export const createExamAttempt = ({ examData, subjects }) => {
     examData,
     subjects,
     answers: Object.fromEntries(subjects.map((subject) => [subject, []])),
-    skipped: {},
+    // No `skipped` any more (the exam has no Skip). An attempt saved before
+    // that may still carry one; the exam screen drops it on its next save.
     currentSubject: subjects[0] || "english",
     currentQuestionIndex: 0,
     startedAt,

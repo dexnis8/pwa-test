@@ -26,6 +26,8 @@ const ReferralCard = () => {
   const counts = data.counts || { total: 0, paid: 0, unpaid: 0 };
   const balance = data.balance || { earnedKobo: 0, availableKobo: 0 };
   const reward = formatNaira(data.rewardPerReferralKobo ?? 50000);
+  const minimumKobo = data.minWithdrawalKobo ?? 50000;
+  const belowMinimum = balance.availableKobo < minimumKobo;
 
   return (
     <div className="rounded-xl bg-white p-5 shadow-sm">
@@ -89,13 +91,18 @@ const ReferralCard = () => {
         </button>
         <button
           type="button"
-          disabled={balance.availableKobo <= 0 || Boolean(data.pendingWithdrawal)}
+          disabled={belowMinimum || Boolean(data.pendingWithdrawal)}
           onClick={() => navigate("/referrals/withdraw")}
           className="rounded-full bg-[#16956C] py-2.5 text-sm font-bold text-white active:scale-95 disabled:bg-gray-300"
         >
           Withdraw
         </button>
       </div>
+      {belowMinimum && !data.pendingWithdrawal && (
+        <p className="mt-2 text-center text-[11px] text-gray-500">
+          You can withdraw from {formatNaira(minimumKobo)}.
+        </p>
+      )}
     </div>
   );
 };
