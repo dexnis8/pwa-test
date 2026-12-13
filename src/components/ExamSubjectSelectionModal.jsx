@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 
 const subjects = {
@@ -18,14 +19,44 @@ const subjects = {
   civileducation: { name: "Civic Education", icon: "🎓" },
 };
 
-const ExamSubjectSelectionModal = ({ isOpen, onClose, onConfirm }) => {
+const EXAM_OTHER_SUBJECTS = 3;
+
+/**
+ * Picks the four exam subjects: English (always) and three more, offered only
+ * from the learner's profile subjects (`profileSubjects`, as exam ids).
+ */
+const ExamSubjectSelectionModal = ({
+  isOpen,
+  onClose,
+  onConfirm,
+  profileSubjects = [],
+}) => {
+  const navigate = useNavigate();
+  const others = profileSubjects.filter(
+    (id) => id !== "english" && subjects[id],
+  );
+  const othersKey = others.join(",");
+  const tooFew = others.length < EXAM_OTHER_SUBJECTS;
+  const offered = Object.entries(subjects).filter(
+    ([id]) => id === "english" || others.includes(id),
+  );
+
   const [selectedSubjects, setSelectedSubjects] = useState(["english"]);
 
   useEffect(() => {
     if (isOpen) {
-      setSelectedSubjects(["english"]);
+      // Exactly three to choose from: nothing to choose, so preselect them.
+      const list = othersKey ? othersKey.split(",") : [];
+      setSelectedSubjects(
+        list.length === EXAM_OTHER_SUBJECTS ? ["english", ...list] : ["english"],
+      );
     }
-  }, [isOpen]);
+  }, [isOpen, othersKey]);
+
+  const updateSubjects = () => {
+    onClose();
+    navigate("/profile/edit");
+  };
 
   const handleSubjectToggle = (subjectId) => {
     if (subjectId === "english") return; // English is required
@@ -93,14 +124,29 @@ const ExamSubjectSelectionModal = ({ isOpen, onClose, onConfirm }) => {
               </button>
             </div>
             <p className="text-sm mt-2 text-white/90">
-              English is required. Select 3 more subjects ({selectedSubjects.length}/4)
+              {tooFew
+                ? "English plus 3 subjects from your profile."
+                : others.length === EXAM_OTHER_SUBJECTS
+                  ? "English and your 3 profile subjects."
+                  : `English is required. Pick 3 of your profile subjects (${selectedSubjects.length}/4)`}
             </p>
           </div>
 
           {/* Body */}
           <div className="p-5 overflow-y-auto max-h-[60vh]">
+            {tooFew && (
+              <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                The exam uses the subjects in your profile. Add{" "}
+                {others.length === 0
+                  ? "3 subjects"
+                  : `${EXAM_OTHER_SUBJECTS - others.length} more subject${
+                      EXAM_OTHER_SUBJECTS - others.length === 1 ? "" : "s"
+                    }`}{" "}
+                besides English to take it.
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
-              {Object.entries(subjects).map(([id, subject]) => {
+              {offered.map(([id, subject]) => {
                 const isSelected = selectedSubjects.includes(id);
                 const isRequired = subject.required;
                 const isDisabled = !isSelected && selectedSubjects.length >= 4;
@@ -132,6 +178,15 @@ const ExamSubjectSelectionModal = ({ isOpen, onClose, onConfirm }) => {
 
           {/* Footer */}
           <div className="p-5 border-t border-gray-200">
+            {tooFew ? (
+              <button
+                type="button"
+                onClick={updateSubjects}
+                className="w-full py-3 px-4 rounded-lg font-medium bg-[#16956C] text-white hover:bg-[#138055] transition-colors"
+              >
+                Update my subjects
+              </button>
+            ) : (
             <button
               onClick={handleContinue}
               disabled={selectedSubjects.length !== 4}
@@ -143,6 +198,7 @@ const ExamSubjectSelectionModal = ({ isOpen, onClose, onConfirm }) => {
             >
               Continue to Exam
             </button>
+            )}
           </div>
         </motion.div>
       </div>

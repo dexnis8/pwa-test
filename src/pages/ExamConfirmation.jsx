@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { selectPersonalInfo } from "../redux/slices/profileSlice";
+import { selectInterests, selectPersonalInfo } from "../redux/slices/profileSlice";
 import { useExamSimulation } from "../hooks/api/useFeatures";
 import { BeatLoader } from "react-spinners";
 import { motion } from "framer-motion";
@@ -11,6 +11,7 @@ import {
   saveActiveExamAttempt,
 } from "../lib/examAttempt";
 import { startBreadcrumb } from "../lib/analyticsBreadcrumb";
+import { profileSubjectIds } from "../lib/profileSubjects";
 
 const subjectNames = {
   english: "English",
@@ -33,6 +34,7 @@ const ExamConfirmation = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const personalInfo = useSelector(selectPersonalInfo);
+  const interests = useSelector(selectInterests);
   const { fetchExamQuestions } = useExamSimulation();
   const [loading, setLoading] = useState(false);
 
@@ -45,14 +47,22 @@ const ExamConfirmation = () => {
     Boolean
   );
 
+  // The exam is limited to the learner's profile subjects. The subject modal
+  // only offers those, so this catches a hand-edited or stale link.
+  const allowed = new Set(["english", ...profileSubjectIds(interests)]);
+  const valid =
+    selectedSubjects.length === 4 &&
+    new Set(selectedSubjects).size === 4 &&
+    selectedSubjects.every((subject) => allowed.has(subject));
+
   useEffect(() => {
-    // Redirect if subjects are not properly selected
-    if (selectedSubjects.length !== 4) {
-      navigate("/dashboard");
+    if (!valid) {
+      navigate("/dashboard", { replace: true });
     }
-  }, [selectedSubjects, navigate]);
+  }, [valid, navigate]);
 
   const handleStartExam = async () => {
+    if (!valid) return;
     setLoading(true);
     try {
       const examData = await fetchExamQuestions(selectedSubjects);
@@ -136,7 +146,7 @@ const ExamConfirmation = () => {
           <ul className="text-sm text-yellow-700 space-y-1">
             <li>• You have 2 hours to complete all subjects</li>
             <li>• You can switch between subjects anytime</li>
-            <li>• Questions can be skipped and revisited</li>
+            <li>• You can go back to any question and change your answer</li>
             <li>• Exam will auto-submit when time expires</li>
           </ul>
         </div>

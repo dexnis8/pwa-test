@@ -133,7 +133,8 @@ const Referrals = () => {
   const reward = formatNaira(data?.rewardPerReferralKobo ?? 50000);
   const counts = data?.counts || { total: 0, paid: 0, unpaid: 0 };
   const balance = data?.balance || { earnedKobo: 0, availableKobo: 0, withdrawnKobo: 0, pendingKobo: 0 };
-  const canWithdraw = balance.availableKobo > 0 && !data?.pendingWithdrawal;
+  const minimumKobo = data?.minWithdrawalKobo ?? 50000;
+  const canWithdraw = balance.availableKobo >= minimumKobo && !data?.pendingWithdrawal;
 
   const share = () => {
     track("referral_shared");
@@ -217,6 +218,11 @@ const Referrals = () => {
               >
                 Withdraw
               </button>
+              {!data.pendingWithdrawal && balance.availableKobo < minimumKobo && (
+                <p className="mt-2 text-center text-xs text-gray-500">
+                  You can withdraw from {formatNaira(minimumKobo)}.
+                </p>
+              )}
               {data.pendingWithdrawal && (
                 <p className="mt-2 text-center text-xs text-amber-700">
                   Your {formatNaira(data.pendingWithdrawal.amountKobo)} withdrawal is being
